@@ -12,7 +12,7 @@ export async function initDb() {
     locateFile: file => path.join(process.cwd(), "node_modules", "sql.js", "dist", file)
   });
   db = fs.existsSync(dbPath) ? new SQL.Database(fs.readFileSync(dbPath)) : new SQL.Database();
-  const schema = fs.readFileSync(path.resolve("db/schema.sql"), "utf8");
+  const schema = fs.readFileSync(path.resolve("server/schema.sql"), "utf8");
   db.run(schema);
   persist();
 }

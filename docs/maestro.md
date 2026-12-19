@@ -4,7 +4,7 @@ HACC uses Maestro as an optional, separately installed workflow plugin. HACC rem
 
 ## Install into Antigravity (explicit opt-in)
 
-From the HACC root:
+From the repository root:
 
 ```powershell
 .\scripts\install-maestro.ps1
@@ -42,3 +42,15 @@ Sources:
 - Maestro output is untrusted input and cannot bypass HACC approval.
 - HACC approval records are not automatically synchronized to Maestro.
 - Do not install unpinned third-party updates in production without reviewing the release/commit.
+
+## Adapter contract (planned)
+
+```ts
+interface MaestroWorkflowAdapter {
+  createWorkflow(task: { id: string; title: string; request: string }): Promise<{ workflowId: string }>;
+  getWorkflow(workflowId: string): Promise<unknown>;
+  cancelWorkflow(workflowId: string): Promise<void>;
+}
+```
+
+Keep Maestro data separate from approvals. Maestro must never be able to call an executor directly.

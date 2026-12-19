@@ -1,39 +1,36 @@
-# MVP test plan
+# Testing
 
-## 1. Install and start
-- Install Node.js 20.11+ and Git.
-- Copy `.env.example` to `.env`.
-- Set `HACC_ALLOWED_PROJECT_ROOTS` to a dedicated test folder, for example `C:\HACC-Sandbox`.
-- Run `npm install`, then `npm run dev`.
-- Open `http://127.0.0.1:5173`.
+## Automated
+`ash
+npm run typecheck
+npm test
+npm run build
+`
 
-## 2. Demo mode
-- Create a task.
-- Run Analyst with the `mock` provider (the dashboard automatically selects an available provider; with no API keys, mock is the available provider).
-- Confirm the result contains `[DEMO MODE`.
-- Confirm task and agent run are stored in `data/hacc.sqlite`.
+## Manual smoke test (demo mode)
+1. cp .env.example .env, set HACC_ALLOWED_PROJECT_ROOTS to a dedicated sandbox folder, then 
+pm run dev.
+2. Open http://127.0.0.1:5173, create a task and run Analyst. With no API keys the mock provider is used; the result contains [DEMO MODE.
+3. Confirm the task and run are stored in data/hacc.sqlite.
+4. API checks:
+   `ash
+   curl http://127.0.0.1:4317/api/health
+   curl http://127.0.0.1:4317/api/agents
+   curl http://127.0.0.1:4317/api/providers
+   `
+   (PowerShell: Invoke-RestMethod <url>; or run scripts/health-check.ps1.)
 
-## 3. API smoke tests (PowerShell)
-```powershell
-Invoke-RestMethod http://127.0.0.1:4317/api/health
-Invoke-RestMethod http://127.0.0.1:4317/api/agents
-Invoke-RestMethod http://127.0.0.1:4317/api/providers
-```
+## Controlled-execution checks
+- No /execute, /shell or arbitrary write route exists.
+- Creating an approval from the dashboard does not execute anything and leaves project files unchanged.
+- CLI adapters are unavailable while HACC_ALLOW_CLI=false.
 
-## 4. Controlled execution checks
-- Confirm there is no `/execute`, `/shell` or arbitrary write route.
-- Create an approval from the dashboard.
-- Confirm approval response says it does not execute code.
-- Confirm project files are unchanged.
-- Confirm CLI adapters are unavailable while `HACC_ALLOW_CLI=false`.
+## MCP non-interference
+Hash the existing Antigravity MCP config before and after installing and running the app. The hashes must match.
 
-## 5. MCP non-interference
-- Before install, calculate SHA256 of the existing Antigravity MCP config.
-- Install and run HACC.
-- Calculate SHA256 again.
-- Values must match. HACC does not write MCP configuration.
-
-## 6. Public repository checks
-- Ensure `.env`, `data/`, databases, API keys, project paths and personal information are not committed.
-- Run `npm run typecheck`, `npm test`, `npm run build`.
-- Review dependency licenses and upstream Maestro license/commit before distributing a bundled integration.
+## Before publishing / releasing
+- .env, data/, databases, logs, API keys and personal paths are not tracked.
+- Typecheck, tests and build pass.
+- Dependency licenses reviewed; any Maestro dependency pinned to a reviewed commit/tag.
+- Screenshots come from the real running dashboard.
+- Do not claim Roo/Cline UI control or embedded Antigravity support until implemented and tested.

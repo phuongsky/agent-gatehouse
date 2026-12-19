@@ -74,7 +74,7 @@ export default function App() {
 
   return <div className="shell">
     <aside className="sidebar">
-      <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>HERO HACC</b><small>Agent Command Center</small></div></div>
+      <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
       <div className="nav active"><Activity size={17}/> Overview</div>
       <div className="nav"><Bot size={17}/> Agent workspace</div>
       <div className="nav"><FolderGit2 size={17}/> Projects</div>
@@ -84,7 +84,7 @@ export default function App() {
       <div className="version">MVP 0.1.0 · Local-first</div>
     </aside>
     <main className="main">
-      <header><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Command Center</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
+      <header><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Gatehouse</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
       <div className="status-line"><span className="green-dot"/>{message}<span className="local-tag">127.0.0.1</span></div>
       <section className="stats">
         <div className="stat"><span>Registered agents</span><b>{agents.length.toString().padStart(2,"0")}</b><small>Role-based specialists</small></div>

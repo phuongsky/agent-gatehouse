@@ -1,83 +1,55 @@
-# HERO Agent Command Center (HACC)
+# Agent Gatehouse
 
-Local-first, controlled multi-agent orchestration dashboard for AI coding workflows.
+**Local-first dashboard to orchestrate Claude, GPT and CLI coding agents. Analysis first; human approval and an audit trail before anything touches your code.**
 
-HACC is designed to work alongside Antigravity IDE and other coding environments. It keeps orchestration, provider configuration, task state and approvals outside the target project.
+Four specialist agents (Analyst, Researcher, Architect, Reviewer) analyse a task through the providers you choose. Nothing is executed and no project file is written; approvals are recorded for audit. Works alongside Antigravity IDE or any other coding environment, and keeps its state outside your project.
 
-## Features in this MVP
-- React dashboard with task creation and agent result panels.
-- Four analysis-only specialist roles: Analyst, Researcher, Architect, Reviewer.
-- Hybrid provider adapters: Anthropic Messages API, OpenAI-compatible API, optional CLI adapters, and deterministic mock mode.
-- SQLite persistence using `sql.js` (no native SQLite build tool required).
-- Controlled mode: no arbitrary shell endpoint and no arbitrary project file-write endpoint.
-- PowerShell installer and health check.
-- Optional Maestro Antigravity plugin installer (explicit opt-in); HACC task/session synchronization is not implemented yet.
+<!-- TODO: add a screenshot or GIF of the running dashboard here (docs/assets/dashboard.png). -->
 
-## Requirements
-- Windows 11
-- Node.js 20.11 or newer
-- npm
-- Git (recommended)
-- No Docker
-- No SQL Server
+## Why
+- **Safe by construction:** no shell endpoint, no file-write endpoint, CLI adapters off by default, loopback-only server.
+- **Bring your own model:** Anthropic Messages API, any OpenAI-compatible gateway, Claude / Codex / Qwen CLI, or an offline `mock` provider.
+- **Local & portable:** one Node process plus an embedded SQLite file (`sql.js`; no native build, no Docker, no database server).
+- **Auditable:** tasks, agent runs, approvals (with plan hash and scope) and events are all stored locally.
 
 ## Quick start
-```powershell
-git clone https://github.com/YOUR-ORG/hero-agent-command-center.git
-cd hero-agent-command-center
-Copy-Item .env.example .env
-notepad .env
+Requires Node.js 20.11+.
+
+```bash
+git clone https://github.com/phuongsky/agent-gatehouse.git
+cd agent-gatehouse
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 npm install
 npm run dev
 ```
-Open:
+
 - Dashboard: http://127.0.0.1:5173
 - API health: http://127.0.0.1:4317/api/health
 
-Set `HACC_ALLOWED_PROJECT_ROOTS` in `.env` before registering any project. Example:
-`HACC_ALLOWED_PROJECT_ROOTS=C:\HACC-Sandbox;D:\Projects`
+With no API keys configured the `mock` provider is used, so you can try the full task lifecycle immediately. Set `HACC_ALLOWED_PROJECT_ROOTS` in `.env` before registering a real project.
 
-The MVP dashboard does not yet automatically index project files. Agent prompts receive the task text only.
+## Providers
+| Provider | Configure |
+|---|---|
+| Mock (demo) | always available |
+| Anthropic | `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL` |
+| OpenAI-compatible | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` |
+| CLI (claude / codex / qwen) | install the CLI, review its permissions, set `HACC_ALLOW_CLI=true` |
 
-## PowerShell installer
-```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\install.ps1
-```
-Or install to another directory:
-```powershell
-.\scripts\install.ps1 -InstallPath "C:\Tools\HERO-Agent-Command-Center"
-```
+Never commit `.env`. CLI execution is opt-in and gives the child process its own filesystem/network access; see [security](docs/security.md).
 
-## Provider setup
-- Demo: `mock` is always available; no API key needed.
-- Anthropic: set `ANTHROPIC_API_KEY` and optionally `ANTHROPIC_MODEL`.
-- OpenAI-compatible: set `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL`.
-- CLI: install the CLI separately, review its permissions, then set `HACC_ALLOW_CLI=true`. CLI execution is opt-in and may grant the child process its own filesystem/network access.
+## Status
+This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. There is no executor that edits code, no streaming, and no embedded Antigravity panel. See the [roadmap](docs/architecture.md#6-roadmap).
 
-Do not commit `.env`.
+## Docs
+- [Architecture & roadmap](docs/architecture.md)
+- [Security model](docs/security.md)
+- [Testing](docs/testing.md)
+- [Maestro (optional Antigravity plugin)](docs/maestro.md)
+- Schema: [`server/schema.sql`](server/schema.sql)
 
-## Security and execution boundary
-MVP is analysis-first. It deliberately does not provide an arbitrary code execution or file-writing API. Approval records are audit records only; they do not authorize a hidden executor. The actual code-editing stage should be implemented as a separate, reviewed Antigravity bridge using a disposable Git worktree and explicit diff approval.
-
-The service binds to `127.0.0.1`. Do not expose it to a LAN or the public internet.
-
-## Maestro
-See [`maestro/README.md`](maestro/README.md). Run `scripts/install-maestro.ps1` to install the separate upstream Antigravity plugin after reviewing it. HACC does not bundle Maestro or modify the existing global MCP config. HACC-to-Maestro task synchronization is not implemented in this MVP.
-
-## Documentation
-- [Implementation guide](HACC-IMPLEMENTATION-GUIDE.md)
-- [Security model](docs/SECURITY.md)
-- [Testing](docs/TESTING.md)
-- [SQLite schema](db/schema.sql)
-
-## Roadmap
-1. Provider streaming and richer chat sessions.
-2. Project context indexing with explicit per-task file selection.
-3. Verified Maestro adapter pinned to a release.
-4. Antigravity plugin/webview bridge.
-5. Isolated executor in Git worktree with command allowlist, patch review and rollback.
-6. Authentication and hardened local IPC if multi-user/network use is required.
+## Contributing
+Run `npm run typecheck && npm test && npm run build` before opening a PR.
 
 ## License
-MIT. Third-party tools and dependencies retain their own licenses. Maestro is not bundled as executable code in this MVP.
+MIT. Third-party tools and dependencies keep their own licenses.
