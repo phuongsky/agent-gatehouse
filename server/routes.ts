@@ -1,0 +1,63 @@
+import { Router } from "express";
+import fs from "node:fs";
+import path from "node:path";
+import { z } from "zod";
+import { config } from "./config.js";
+import { query, run } from "./db.js";
+import { providers } from "./providers/index.js";
+import { agents } from "./agents/definitions.js";
+import { createTask, runAgent, createApproval, decideApproval } from "./orchestrator.js";
+import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
+
+export const router = Router();
+const stamp = () => new Date().toISOString();
+
+router.get("/health", (_req, res) => {
+  const body: Record<string, unknown> = { ok: true, name: "HACC", mode: "controlled" };
+  if (config.executorLevel !== "off") body.executor = config.executorLevel;
+  res.json(body);
+});
+router.get("/agents", (_req, res) => res.json(agents));
+router.get("/providers", (_req, res) => res.json(providers.map(p => ({ id: p.id, kind: p.kind, available: p.available() }))));
+
+router.get("/projects", (_req, res) => res.json(query("SELECT * FROM projects ORDER BY created_at DESC")));
+router.post("/projects", (req, res) => {
+  const body = z.object({ name: z.string().min(1), rootPath: z.string().min(1), defaultBranch: z.string().optional() }).parse(req.body);
+  assertProjectAllowed(body.rootPath);
+  if (!fs.existsSync(body.rootPath) || !fs.statSync(body.rootPath).isDirectory()) return res.status(400).json({ error: "Project directory does not exist." });
+  const id = crypto.randomUUID();
+  run("INSERT INTO projects(id,name,root_path,default_branch,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+    [id, body.name, path.resolve(body.rootPath), body.defaultBranch ?? null, stamp(), stamp()]);
+  res.status(201).json({ id });
+});
+
+router.get("/tasks", (_req, res) => res.json(query("SELECT * FROM tasks ORDER BY created_at DESC")));
+router.post("/tasks", (req, res) => {
+  const body = z.object({ title: z.string().min(1), request: z.string().min(5), projectId: z.string().optional() }).parse(req.body);
+  if (body.projectId && !query("SELECT id FROM projects WHERE id=?", [body.projectId]).length) return res.status(404).json({ error: "Project not found." });
+  res.status(201).json({ id: createTask(body.title, body.request, body.projectId) });
+});
+router.get("/tasks/:id/runs", (req, res) => res.json(query("SELECT id,agent_id,provider_id,status,output,error,started_at,finished_at FROM agent_runs WHERE task_id=? ORDER BY started_at", [req.params.id])));
+router.post("/tasks/:id/run-agent", async (req, res) => {
+  const body = z.object({ agentId: z.string(), providerId: z.string() }).parse(req.body);
+  try { res.json(await runAgent(req.params.id, body.agentId, body.providerId)); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.post("/tasks/:id/approval", (req, res) => {
+  const body = z.object({ plan: z.string().min(1), files: z.array(z.string()).default([]) }).parse(req.body);
+  const files = body.files.map(assertSafeRelativePath);
+  res.status(201).json(createApproval(req.params.id, body.plan, files));
+});
+router.post("/approvals/:id/decision", (req, res) => {
+  const body = z.object({ approve: z.boolean() }).parse(req.body);
+  try { res.json(decideApproval(req.params.id, body.approve)); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.get("/approvals", (_req, res) => res.json(query("SELECT * FROM approvals ORDER BY created_at DESC")));
+router.get("/audit", (_req, res) => res.json(query("SELECT * FROM audit_events ORDER BY id DESC LIMIT 100")));
+
+/**
+ * Deliberately no endpoint to write arbitrary files or execute arbitrary shell commands.
+ * Approved plans are records only. A future executor must revalidate hash, paths,
+ * project root, command allowlist and approval freshness before each operation.
+ */

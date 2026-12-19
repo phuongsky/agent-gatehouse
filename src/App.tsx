@@ -1,0 +1,236 @@
+import { useEffect, useState } from "react";
+import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
+
+const API = "http://127.0.0.1:4317/api";
+type Agent = { id: string; name: string; description: string; defaultProvider: string };
+type Provider = { id: string; kind: string; available: boolean };
+type Task = { id: string; title: string; request: string; status: string; created_at: string };
+type Run = { id: string; agent_id: string; provider_id: string; status: string; output?: string; error?: string };
+type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
+type Execution = { id: string; task_id: string; project_id: string; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
+type ExecutionDetail = Execution & { diff_text: string | null; diff_approval_id: string | null; worktree_path: string | null };
+
+let sessionToken = "";
+
+async function ensureToken(): Promise<string> {
+  if (sessionToken) return sessionToken;
+  const r = await fetch(`${API}/session`);
+  if (!r.ok) throw new Error(`HTTP ${r.status} fetching session token`);
+  const data = await r.json() as { token: string };
+  sessionToken = data.token;
+  return sessionToken;
+}
+
+async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const token = await ensureToken();
+  const r = await fetch(`${API}${url}`, { ...init, headers: { "Content-Type": "application/json", "X-HACC-Token": token, ...(init?.headers ?? {}) } });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
+  return data as T;
+}
+
+export default function App() {
+  const [agents, setAgents] = useState<Agent[]>([]);
+  const [providers, setProviders] = useState<Provider[]>([]);
+  const [tasks, setTasks] = useState<Task[]>([]);
+  const [runs, setRuns] = useState<Run[]>([]);
+  const [selected, setSelected] = useState("");
+  const [title, setTitle] = useState("");
+  const [request, setRequest] = useState("");
+  const [message, setMessage] = useState("Connecting to local HACC service…");
+  const [busy, setBusy] = useState(false);
+  const [approvals, setApprovals] = useState<Approval[]>([]);
+  const [executions, setExecutions] = useState<Execution[]>([]);
+  const [executorLevel, setExecutorLevel] = useState<string>("off");
+  const [selectedExecId, setSelectedExecId] = useState("");
+  const [selectedExec, setSelectedExec] = useState<ExecutionDetail | null>(null);
+  const [prepareApprovalId, setPrepareApprovalId] = useState("");
+
+  async function refresh() {
+    try {
+      const [a, p, t] = await Promise.all([
+        call<Agent[]>("/agents"), call<Provider[]>("/providers"), call<Task[]>("/tasks")
+      ]);
+      setAgents(a); setProviders(p); setTasks(t);
+      setSelected(old => old || t[0]?.id || "");
+      setMessage("Local backend connected");
+    } catch (e) { setMessage(e instanceof Error ? e.message : "Backend unavailable"); }
+    void call<{ executor?: string }>("/health")
+      .then(h => setExecutorLevel(h.executor ?? "off"))
+      .catch(() => setExecutorLevel("off"));
+    void call<Approval[]>("/approvals").then(setApprovals).catch(() => setApprovals([]));
+    void call<Execution[]>("/executions").then(setExecutions).catch(() => setExecutions([]));
+    if (selectedExecId) {
+      void call<ExecutionDetail>(`/executions/${selectedExecId}`).then(setSelectedExec).catch(() => setSelectedExec(null));
+    }
+  }
+  useEffect(() => { void refresh(); const h = setInterval(() => void refresh(), 5000); return () => clearInterval(h); }, []);
+  useEffect(() => {
+    if (!selected) { setRuns([]); return; }
+    void call<Run[]>(`/tasks/${selected}/runs`).then(setRuns).catch(() => setRuns([]));
+  }, [selected, tasks]);
+  useEffect(() => {
+    if (!selectedExecId) { setSelectedExec(null); return; }
+    void call<ExecutionDetail>(`/executions/${selectedExecId}`).then(setSelectedExec).catch(() => setSelectedExec(null));
+  }, [selectedExecId, executions]);
+
+  async function createTask(e: React.FormEvent) {
+    e.preventDefault(); setBusy(true);
+    try {
+      const x = await call<{id:string}>("/tasks", { method: "POST", body: JSON.stringify({ title, request }) });
+      setTitle(""); setRequest(""); setSelected(x.id); await refresh();
+    } catch (e) { setMessage(String(e)); } finally { setBusy(false); }
+  }
+  async function runAgent(agent: Agent) {
+    if (!selected) return;
+    const provider = providers.find(p => p.id === agent.defaultProvider && p.available)
+      ?? providers.find(p => p.available);
+    if (!provider) { setMessage("No provider configured. Demo provider should always be available."); return; }
+    setBusy(true);
+    try {
+      await call(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id }) });
+      setMessage(`${agent.name} completed using ${provider.id}`);
+      setRuns(await call<Run[]>(`/tasks/${selected}/runs`));
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+  async function approvePlan() {
+    if (!selected) return;
+    const plan = runs.map(r => `## ${r.agent_id}\n${r.output ?? r.error ?? r.status}`).join("\n\n");
+    if (!plan.trim()) { setMessage("Run at least one agent before creating an approval."); return; }
+    try {
+      const approval = await call<{id:string}>("/tasks/" + selected + "/approval", { method:"POST", body: JSON.stringify({ plan, files: [] }) });
+      await call(`/approvals/${approval.id}/decision`, { method:"POST", body: JSON.stringify({ approve: true }) });
+      setMessage("Plan approval recorded.");
+      await refresh();
+    } catch (e) { setMessage(String(e)); }
+  }
+
+  const approvedPlanApprovals = approvals.filter(a => a.status === "approved");
+
+  async function prepareExecution() {
+    if (!prepareApprovalId) { setMessage("Select an approved plan approval first."); return; }
+    setBusy(true);
+    try {
+      const x = await call<{id:string}>("/executions", { method: "POST", body: JSON.stringify({ approvalId: prepareApprovalId }) });
+      setSelectedExecId(x.id);
+      setMessage("Execution worktree prepared. The isolated worktree is not the project checkout.");
+      await refresh();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+  async function captureExec(id: string) {
+    setBusy(true);
+    try {
+      await call(`/executions/${id}/capture`, { method: "POST" });
+      setMessage("Diff captured. Review it below and approve or reject before applying.");
+      await refresh();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+  async function decideDiff(exec: ExecutionDetail, approve: boolean) {
+    if (!exec.diff_approval_id) return;
+    setBusy(true);
+    try {
+      await call(`/approvals/${exec.diff_approval_id}/decision`, { method: "POST", body: JSON.stringify({ approve }) });
+      setMessage(approve ? "Diff approved. Apply is only possible when the server runs with HACC_EXECUTOR=apply." : "Diff rejected.");
+      await refresh();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+  async function applyExec(id: string) {
+    setBusy(true);
+    try {
+      await call(`/executions/${id}/apply`, { method: "POST" });
+      setMessage("Approved diff applied to the project working tree.");
+      await refresh();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+  async function discardExec(id: string) {
+    setBusy(true);
+    try {
+      await call(`/executions/${id}/discard`, { method: "POST" });
+      setMessage("Execution worktree discarded.");
+      await refresh();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+
+  const diffApproved = selectedExec?.diff_approval_id
+    && approvals.find(a => a.id === selectedExec.diff_approval_id)?.status === "approved";
+
+  return <div className="shell">
+    <aside className="sidebar">
+      <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
+      <div className="nav active"><Activity size={17}/> Overview</div>
+      <div className="nav"><Bot size={17}/> Agent workspace</div>
+      <div className="nav"><FolderGit2 size={17}/> Projects</div>
+      <div className="nav"><ShieldCheck size={17}/> Approvals</div>
+      <div className="nav"><TerminalSquare size={17}/> Audit log</div>
+      <div className="side-note"><LockKeyhole size={16}/><span><b>Controlled mode</b><small>Execution stays behind approvals.</small></span></div>
+      <div className="version">MVP 0.2 · Local-first</div>
+    </aside>
+    <main className="main">
+      <header><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Gatehouse</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
+      <div className="status-line"><span className="green-dot"/>{message}<span className="local-tag">127.0.0.1</span></div>
+      <section className="stats">
+        <div className="stat"><span>Registered agents</span><b>{agents.length.toString().padStart(2,"0")}</b><small>Role-based specialists</small></div>
+        <div className="stat"><span>Configured providers</span><b>{providers.filter(p=>p.available).length.toString().padStart(2,"0")}</b><small>Including demo provider</small></div>
+        <div className="stat"><span>Tasks</span><b>{tasks.length.toString().padStart(2,"0")}</b><small>Persisted in SQLite</small></div>
+        <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
+      </section>
+      <div className="content-grid">
+        <section className="panel task-panel">
+          <div className="panel-head"><div><h2>New task</h2><p>Submit a request for independent agent analysis.</p></div><span className="pill">Analysis only</span></div>
+          <form onSubmit={createTask}>
+            <label>Task title<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Design employee shift scheduling"/></label>
+            <label>Requirement<textarea required minLength={5} rows={5} value={request} onChange={e=>setRequest(e.target.value)} placeholder="Describe the goal, constraints and expected outcome…"/></label>
+            <button className="primary" disabled={busy || !title.trim() || request.trim().length<5}><Plus size={16}/> Create task</button>
+          </form>
+          <div className="task-list-head"><h3>Recent tasks</h3><span>{tasks.length} total</span></div>
+          {tasks.length === 0 ? <div className="empty">No tasks yet. Create your first orchestration task.</div> : tasks.map(t=><button key={t.id} className={`task-row ${selected===t.id?"chosen":""}`} onClick={()=>setSelected(t.id)}><span><b>{t.title}</b><small>{new Date(t.created_at).toLocaleString()}</small></span><em>{t.status}</em></button>)}
+        </section>
+        <section className="panel agents-panel">
+          <div className="panel-head"><div><h2>Specialist agents</h2><p>Run agents independently against the selected task.</p></div></div>
+          {agents.map(a=><div className="agent-row" key={a.id}><div className="agent-avatar"><Bot size={18}/></div><div className="agent-info"><b>{a.name}</b><small>{a.description}</small><span>Preferred: {a.defaultProvider}</span></div><button className="run-btn" disabled={!selected || busy} onClick={()=>void runAgent(a)}>Run</button></div>)}
+          <div className="notice"><CircleAlert size={17}/><span>Each agent receives only the task text in this MVP. Project file context is not automatically exposed.</span></div>
+        </section>
+      </div>
+      <section className="panel results">
+        <div className="panel-head"><div><h2>Agent results</h2><p>{selected ? "Outputs for the selected task" : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
+        {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small></div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
+      </section>
+      {executorLevel !== "off" && <section className="panel results">
+        <div className="panel-head"><div><h2>Controlled executor</h2><p>Worktree-isolated executions. Nothing touches the project tree until an approved diff is applied.</p></div><span className="pill">{executorLevel}</span></div>
+        <div className="exec-prepare">
+          <select value={prepareApprovalId} onChange={e=>setPrepareApprovalId(e.target.value)}>
+            <option value="">Select an approved plan approval…</option>
+            {approvedPlanApprovals.map(a=><option key={a.id} value={a.id}>{a.id.slice(0,8)} · {a.task_id.slice(0,8)} · approved</option>)}
+          </select>
+          <button className="ghost" disabled={busy || !prepareApprovalId} onClick={()=>void prepareExecution()}><FolderGit2 size={15}/> Prepare execution</button>
+        </div>
+        {!executions.length ? <div className="empty">No executions yet.</div> : executions.map(x=><article className="result" key={x.id}>
+          <div className="result-top"><b>{x.id.slice(0,8)}</b><span className={`run-status ${x.status}`}>{x.status}</span><small>base {x.base_commit.slice(0,7)}</small></div>
+          <div className="exec-actions">
+            <button className="ghost" onClick={()=>setSelectedExecId(x.id)}>View</button>
+            {x.status !== "applied" && x.status !== "discarded" && <button className="ghost" disabled={busy} onClick={()=>void captureExec(x.id)}>Capture diff</button>}
+            {x.status !== "applied" && x.status !== "discarded" && <button className="ghost" disabled={busy} onClick={()=>void discardExec(x.id)}>Discard</button>}
+            {x.status === "captured" && diffApproved && executorLevel === "apply" && <button className="primary" disabled={busy} onClick={()=>void applyExec(x.id)}>Apply approved diff</button>}
+          </div>
+        </article>)}
+        {selectedExec && <article className="result">
+          <div className="result-top"><b>Execution {selectedExec.id.slice(0,8)}</b><span className={`run-status ${selectedExec.status}`}>{selectedExec.status}</span><small>expires {new Date(selectedExec.expires_at).toLocaleTimeString()}</small></div>
+          {selectedExec.diff_text ? <>
+            <pre className="diff-view">{selectedExec.diff_text}</pre>
+            <div className="exec-actions">
+              <button className="ghost" disabled={busy} onClick={()=>void decideDiff(selectedExec, true)}><CheckCircle2 size={15}/> Approve diff</button>
+              <button className="ghost" disabled={busy} onClick={()=>void decideDiff(selectedExec, false)}><CircleAlert size={15}/> Reject diff</button>
+            </div>
+          </> : <div className="empty">No diff captured yet. Run "Capture diff" after editing files in the worktree.</div>}
+        </article>}
+      </section>}
+      <footer>HACC is a local orchestration control plane. Execution requires an approved plan, a captured diff and an explicit apply decision.</footer>
+    </main>
+  </div>;
+}

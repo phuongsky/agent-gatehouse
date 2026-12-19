@@ -1,0 +1,55 @@
+# Agent Gatehouse
+
+**Local-first dashboard to orchestrate Claude, GPT and CLI coding agents. Analysis first; human approval and an audit trail before anything touches your code.**
+
+Four specialist agents (Analyst, Researcher, Architect, Reviewer) analyse a task through the providers you choose. Nothing is executed and no project file is written; approvals are recorded for audit. Works alongside Antigravity IDE or any other coding environment, and keeps its state outside your project.
+
+<!-- TODO: add a screenshot or GIF of the running dashboard here (docs/assets/dashboard.png). -->
+
+## Why
+- **Safe by construction:** no shell endpoint, no file-write endpoint, CLI adapters off by default, loopback-only server.
+- **Bring your own model:** Anthropic Messages API, any OpenAI-compatible gateway, Claude / Codex / Qwen CLI, or an offline `mock` provider.
+- **Local & portable:** one Node process plus an embedded SQLite file (`sql.js`; no native build, no Docker, no database server).
+- **Auditable:** tasks, agent runs, approvals (with plan hash and scope) and events are all stored locally.
+
+## Quick start
+Requires Node.js 20.11+.
+
+```bash
+git clone https://github.com/phuongsky/agent-gatehouse.git
+cd agent-gatehouse
+cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+- Dashboard: http://127.0.0.1:5173
+- API health: http://127.0.0.1:4317/api/health
+
+With no API keys configured the `mock` provider is used, so you can try the full task lifecycle immediately. Set `HACC_ALLOWED_PROJECT_ROOTS` in `.env` before registering a real project.
+
+## Providers
+| Provider | Configure |
+|---|---|
+| Mock (demo) | always available |
+| Anthropic | `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL` |
+| OpenAI-compatible | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` |
+| CLI (claude / codex / qwen) | install the CLI, review its permissions, set `HACC_ALLOW_CLI=true` |
+
+Never commit `.env`. CLI execution is opt-in and gives the child process its own filesystem/network access; see [security](docs/security.md).
+
+## Status
+This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. There is no executor that edits code, no streaming, and no embedded Antigravity panel. See the [roadmap](docs/architecture.md#6-roadmap).
+
+## Docs
+- [Architecture & roadmap](docs/architecture.md)
+- [Security model](docs/security.md)
+- [Testing](docs/testing.md)
+- [Maestro (optional Antigravity plugin)](docs/maestro.md)
+- Schema: [`server/schema.sql`](server/schema.sql)
+
+## Contributing
+Run `npm run typecheck && npm test && npm run build` before opening a PR.
+
+## License
+MIT. Third-party tools and dependencies keep their own licenses.
