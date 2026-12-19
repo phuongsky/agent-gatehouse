@@ -6,11 +6,6 @@ type Agent = { id: string; name: string; description: string; defaultProvider: s
 type Provider = { id: string; kind: string; available: boolean };
 type Task = { id: string; title: string; request: string; status: string; created_at: string };
 type Run = { id: string; agent_id: string; provider_id: string; status: string; output?: string; error?: string };
-<<<<<<< HEAD
-
-async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const r = await fetch(`${API}${url}`, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) } });
-=======
 type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
 type Execution = { id: string; task_id: string; project_id: string; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
 type ExecutionDetail = Execution & { diff_text: string | null; diff_approval_id: string | null; worktree_path: string | null };
@@ -29,7 +24,6 @@ async function ensureToken(): Promise<string> {
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
   const token = await ensureToken();
   const r = await fetch(`${API}${url}`, { ...init, headers: { "Content-Type": "application/json", "X-HACC-Token": token, ...(init?.headers ?? {}) } });
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
   const data = await r.json();
   if (!r.ok) throw new Error(data.error ?? `HTTP ${r.status}`);
   return data as T;
@@ -45,15 +39,12 @@ export default function App() {
   const [request, setRequest] = useState("");
   const [message, setMessage] = useState("Connecting to local HACC service…");
   const [busy, setBusy] = useState(false);
-<<<<<<< HEAD
-=======
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [executorLevel, setExecutorLevel] = useState<string>("off");
   const [selectedExecId, setSelectedExecId] = useState("");
   const [selectedExec, setSelectedExec] = useState<ExecutionDetail | null>(null);
   const [prepareApprovalId, setPrepareApprovalId] = useState("");
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
 
   async function refresh() {
     try {
@@ -64,8 +55,6 @@ export default function App() {
       setSelected(old => old || t[0]?.id || "");
       setMessage("Local backend connected");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Backend unavailable"); }
-<<<<<<< HEAD
-=======
     void call<{ executor?: string }>("/health")
       .then(h => setExecutorLevel(h.executor ?? "off"))
       .catch(() => setExecutorLevel("off"));
@@ -74,20 +63,16 @@ export default function App() {
     if (selectedExecId) {
       void call<ExecutionDetail>(`/executions/${selectedExecId}`).then(setSelectedExec).catch(() => setSelectedExec(null));
     }
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
   }
   useEffect(() => { void refresh(); const h = setInterval(() => void refresh(), 5000); return () => clearInterval(h); }, []);
   useEffect(() => {
     if (!selected) { setRuns([]); return; }
     void call<Run[]>(`/tasks/${selected}/runs`).then(setRuns).catch(() => setRuns([]));
   }, [selected, tasks]);
-<<<<<<< HEAD
-=======
   useEffect(() => {
     if (!selectedExecId) { setSelectedExec(null); return; }
     void call<ExecutionDetail>(`/executions/${selectedExecId}`).then(setSelectedExec).catch(() => setSelectedExec(null));
   }, [selectedExecId, executions]);
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
 
   async function createTask(e: React.FormEvent) {
     e.preventDefault(); setBusy(true);
@@ -116,12 +101,6 @@ export default function App() {
     try {
       const approval = await call<{id:string}>("/tasks/" + selected + "/approval", { method:"POST", body: JSON.stringify({ plan, files: [] }) });
       await call(`/approvals/${approval.id}/decision`, { method:"POST", body: JSON.stringify({ approve: true }) });
-<<<<<<< HEAD
-      setMessage("Plan approval recorded. No source files were changed and no command was executed.");
-    } catch (e) { setMessage(String(e)); }
-  }
-
-=======
       setMessage("Plan approval recorded.");
       await refresh();
     } catch (e) { setMessage(String(e)); }
@@ -181,7 +160,6 @@ export default function App() {
   const diffApproved = selectedExec?.diff_approval_id
     && approvals.find(a => a.id === selectedExec.diff_approval_id)?.status === "approved";
 
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
@@ -190,13 +168,8 @@ export default function App() {
       <div className="nav"><FolderGit2 size={17}/> Projects</div>
       <div className="nav"><ShieldCheck size={17}/> Approvals</div>
       <div className="nav"><TerminalSquare size={17}/> Audit log</div>
-<<<<<<< HEAD
-      <div className="side-note"><LockKeyhole size={16}/><span><b>Controlled mode</b><small>Agents cannot write project files.</small></span></div>
-      <div className="version">MVP 0.1.0 · Local-first</div>
-=======
       <div className="side-note"><LockKeyhole size={16}/><span><b>Controlled mode</b><small>Execution stays behind approvals.</small></span></div>
       <div className="version">MVP 0.2 · Local-first</div>
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
     </aside>
     <main className="main">
       <header><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Gatehouse</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
@@ -205,11 +178,7 @@ export default function App() {
         <div className="stat"><span>Registered agents</span><b>{agents.length.toString().padStart(2,"0")}</b><small>Role-based specialists</small></div>
         <div className="stat"><span>Configured providers</span><b>{providers.filter(p=>p.available).length.toString().padStart(2,"0")}</b><small>Including demo provider</small></div>
         <div className="stat"><span>Tasks</span><b>{tasks.length.toString().padStart(2,"0")}</b><small>Persisted in SQLite</small></div>
-<<<<<<< HEAD
-        <div className="stat"><span>Execution access</span><b className="locked">LOCKED</b><small>Approval does not execute code</small></div>
-=======
         <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
       </section>
       <div className="content-grid">
         <section className="panel task-panel">
@@ -232,12 +201,6 @@ export default function App() {
         <div className="panel-head"><div><h2>Agent results</h2><p>{selected ? "Outputs for the selected task" : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
         {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small></div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
       </section>
-<<<<<<< HEAD
-      <footer>HACC is a local orchestration control plane. It does not modify Antigravity MCP configuration or execute project code.</footer>
-    </main>
-  </div>;
-}
-=======
       {executorLevel !== "off" && <section className="panel results">
         <div className="panel-head"><div><h2>Controlled executor</h2><p>Worktree-isolated executions. Nothing touches the project tree until an approved diff is applied.</p></div><span className="pill">{executorLevel}</span></div>
         <div className="exec-prepare">
@@ -271,4 +234,3 @@ export default function App() {
     </main>
   </div>;
 }
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)

@@ -12,10 +12,6 @@ export async function initDb() {
     locateFile: file => path.join(process.cwd(), "node_modules", "sql.js", "dist", file)
   });
   db = fs.existsSync(dbPath) ? new SQL.Database(fs.readFileSync(dbPath)) : new SQL.Database();
-<<<<<<< HEAD
-  const schema = fs.readFileSync(path.resolve("server/schema.sql"), "utf8");
-  db.run(schema);
-=======
   const migrations: string[] = [
     fs.readFileSync(path.resolve("server/schema.sql"), "utf8"),
     fs.readFileSync(path.resolve("server/migrations/002-v0.2.sql"), "utf8"),
@@ -27,7 +23,6 @@ export async function initDb() {
     db.run(`PRAGMA user_version = ${v + 1}`);
     db.run("COMMIT");
   }
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
   persist();
 }
 

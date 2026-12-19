@@ -76,17 +76,9 @@ Roo Code and Cline chat windows are not automated through UI clicks. Use provide
 | Version | Scope |
 |---|---|
 | 0.1 | Local dashboard, task/agent records, API/CLI providers, approvals |
-<<<<<<< HEAD
-| 0.2 | Streaming, multi-turn chat, provider/model selection per agent |
-| 0.3 | Explicit project context selection and safe read-only indexing |
-| 0.4 | Verified Maestro adapter and workflow visualization |
-| 0.5 | Antigravity webview/extension bridge |
-| 0.6 | Isolated executor, Git worktree, patch preview and rollback |
-=======
 | 0.2.0 | Foundation: host guard, API token auth, DB migrations, feature flags |
 | 0.2.1 | Antigravity webview/extension bridge |
 | 0.2.2 | Maestro state-directory bridge |
 | 0.2.3 | Controlled executor: isolated git worktree with diff review gate (default off) |
 | 0.3+ | Streaming, multi-turn chat, provider/model selection, OS-level isolation research |
->>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
 | 1.0 | Hardened security, extension compatibility matrix, stable release |
