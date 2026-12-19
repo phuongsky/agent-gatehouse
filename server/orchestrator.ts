@@ -43,7 +43,12 @@ export async function runAgent(taskId: string, agentId: string, providerId: stri
 }
 
 export function createApproval(taskId: string, plan: string, files: string[]) {
+<<<<<<< HEAD
   const planHash = createHash("sha256").update(plan).digest("hex");
+=======
+  const planHash = createHash("sha256")
+    .update(plan + "\0" + JSON.stringify([...files].sort())).digest("hex");
+>>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
   const id = randomUUID();
   run("INSERT INTO approvals(id,task_id,plan_hash,scope_json,status,created_at) VALUES(?,?,?,?,?,?)",
     [id, taskId, planHash, JSON.stringify({ files, mode: "manual-execution-only" }), "pending", now()]);

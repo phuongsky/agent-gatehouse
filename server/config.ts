@@ -10,6 +10,12 @@ export const config = {
   dataDir: path.resolve(process.env.HACC_DATA_DIR ?? "./data"),
   allowedProjectRoots: list(process.env.HACC_ALLOWED_PROJECT_ROOTS),
   allowCli: process.env.HACC_ALLOW_CLI === "true",
+<<<<<<< HEAD
+=======
+  executorLevel: (["off", "dry-run", "worktree", "apply"].includes(process.env.HACC_EXECUTOR ?? "")
+    ? process.env.HACC_EXECUTOR : "off") as "off" | "dry-run" | "worktree" | "apply",
+  maestroStateDir: process.env.HACC_MAESTRO_STATE_DIR ?? "",
+>>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
   openai: {
     baseUrl: process.env.OPENAI_BASE_URL,
     apiKey: process.env.OPENAI_API_KEY,

@@ -2,6 +2,10 @@ import { Router } from "express";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+<<<<<<< HEAD
+=======
+import { config } from "./config.js";
+>>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
 import { query, run } from "./db.js";
 import { providers } from "./providers/index.js";
 import { agents } from "./agents/definitions.js";
@@ -11,7 +15,15 @@ import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
 export const router = Router();
 const stamp = () => new Date().toISOString();
 
+<<<<<<< HEAD
 router.get("/health", (_req, res) => res.json({ ok: true, name: "HACC", mode: "controlled" }));
+=======
+router.get("/health", (_req, res) => {
+  const body: Record<string, unknown> = { ok: true, name: "HACC", mode: "controlled" };
+  if (config.executorLevel !== "off") body.executor = config.executorLevel;
+  res.json(body);
+});
+>>>>>>> ffe4f0a (Initial release: AAGIO MVP 0.2.0)
 router.get("/agents", (_req, res) => res.json(agents));
 router.get("/providers", (_req, res) => res.json(providers.map(p => ({ id: p.id, kind: p.kind, available: p.available() }))));
 
