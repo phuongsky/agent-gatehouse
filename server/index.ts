@@ -34,6 +34,13 @@ if (config.executorLevel !== "off") {
   setInterval(() => { void expireStale().catch(() => undefined); }, 2 * 60 * 1000);
 }
 
+if (config.maestroStateDir) {
+  const { maestroRouter } = await import("./maestro/routes.js");
+  app.use("/api/maestro", maestroRouter);
+  const { startMaestroWatcher } = await import("./maestro/watcher.js");
+  startMaestroWatcher();
+}
+
 const webDist = path.resolve("dist/web");
 if (fs.existsSync(webDist)) {
   app.use(express.static(webDist));

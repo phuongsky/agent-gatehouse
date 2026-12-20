@@ -9,8 +9,23 @@ type Run = { id: string; agent_id: string; provider_id: string; status: string; 
 type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
 type Execution = { id: string; task_id: string; project_id: string; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
 type ExecutionDetail = Execution & { diff_text: string | null; diff_approval_id: string | null; worktree_path: string | null };
+type MaestroSession = { session_ref: string; status: string; source_mtime: string; captured_at: string; preview: string };
 
 let sessionToken = "";
+
+// Webview transport: when running inside the Antigravity webview the extension
+// host proxies API calls (it holds the token and enforces the allowlist).
+type VsCodeApi = { postMessage(msg: unknown): void };
+const vscodeApi: VsCodeApi | undefined =
+  typeof window !== "undefined"
+    ? (window as unknown as { acquireVsCodeApi?: () => VsCodeApi }).acquireVsCodeApi?.()
+    : undefined;
+const pending = new Map<number, (v: { status: number; body: string }) => void>();
+let seq = 0;
+if (vscodeApi) window.addEventListener("message", e => {
+  const d = e.data as { id?: number; status?: number; body?: string };
+  if (typeof d.id === "number" && pending.has(d.id)) pending.get(d.id)!({ status: d.status ?? 0, body: d.body ?? "" });
+});
 
 async function ensureToken(): Promise<string> {
   if (sessionToken) return sessionToken;
@@ -22,6 +37,17 @@ async function ensureToken(): Promise<string> {
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? "GET").toUpperCase();
+  if (vscodeApi) {
+    const id = ++seq;
+    const res = await new Promise<{ status: number; body: string }>(resolve => {
+      pending.set(id, resolve);
+      vscodeApi.postMessage({ id, type: "api", method, path: `/api${url}`, body: init?.body as string | undefined });
+    });
+    const data = JSON.parse(res.body);
+    if (res.status >= 400) throw new Error(data.error ?? `HTTP ${res.status}`);
+    return data as T;
+  }
   const token = await ensureToken();
   const r = await fetch(`${API}${url}`, { ...init, headers: { "Content-Type": "application/json", "X-HACC-Token": token, ...(init?.headers ?? {}) } });
   const data = await r.json();
@@ -45,6 +71,8 @@ export default function App() {
   const [selectedExecId, setSelectedExecId] = useState("");
   const [selectedExec, setSelectedExec] = useState<ExecutionDetail | null>(null);
   const [prepareApprovalId, setPrepareApprovalId] = useState("");
+  const [maestroSessions, setMaestroSessions] = useState<MaestroSession[]>([]);
+  const [maestroOn, setMaestroOn] = useState(false);
 
   async function refresh() {
     try {
@@ -55,11 +83,12 @@ export default function App() {
       setSelected(old => old || t[0]?.id || "");
       setMessage("Local backend connected");
     } catch (e) { setMessage(e instanceof Error ? e.message : "Backend unavailable"); }
-    void call<{ executor?: string }>("/health")
-      .then(h => setExecutorLevel(h.executor ?? "off"))
+    void call<{ executor?: string; maestro?: boolean }>("/health")
+      .then(h => { setExecutorLevel(h.executor ?? "off"); setMaestroOn(Boolean(h.maestro)); })
       .catch(() => setExecutorLevel("off"));
     void call<Approval[]>("/approvals").then(setApprovals).catch(() => setApprovals([]));
     void call<Execution[]>("/executions").then(setExecutions).catch(() => setExecutions([]));
+    void call<MaestroSession[]>("/maestro/sessions").then(setMaestroSessions).catch(() => setMaestroSessions([]));
     if (selectedExecId) {
       void call<ExecutionDetail>(`/executions/${selectedExecId}`).then(setSelectedExec).catch(() => setSelectedExec(null));
     }
@@ -160,6 +189,17 @@ export default function App() {
   const diffApproved = selectedExec?.diff_approval_id
     && approvals.find(a => a.id === selectedExec.diff_approval_id)?.status === "approved";
 
+  async function linkMaestro(sessionRef: string) {
+    if (!selected) { setMessage("Select a task first."); return; }
+    setBusy(true);
+    try {
+      await call(`/maestro/tasks/${selected}/link-maestro`, { method: "POST", body: JSON.stringify({ sessionRef }) });
+      setMessage(`Linked task to Maestro session ${sessionRef}.`);
+      await refresh();
+    } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
+    finally { setBusy(false); }
+  }
+
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
@@ -229,6 +269,15 @@ export default function App() {
             </div>
           </> : <div className="empty">No diff captured yet. Run "Capture diff" after editing files in the worktree.</div>}
         </article>}
+      </section>}
+      {maestroOn && <section className="panel results">
+        <div className="panel-head"><div><h2>Maestro sessions</h2><p>Read-only snapshots of the Maestro state directory. Parsed status arrives in a later release.</p></div><span className="pill">read-only</span></div>
+        {!maestroSessions.length ? <div className="empty">No Maestro snapshots yet.</div> : maestroSessions.map(s =>
+          <article className="result" key={s.session_ref}>
+            <div className="result-top"><b>{s.session_ref}</b><span className="run-status">{s.status}</span><small>captured {new Date(s.captured_at).toLocaleString()}</small></div>
+            <pre className="diff-view">{s.preview}</pre>
+            <div className="exec-actions"><button className="ghost" disabled={busy || !selected} onClick={() => void linkMaestro(s.session_ref)}>Link to current task</button></div>
+          </article>)}
       </section>}
       <footer>HACC is a local orchestration control plane. Execution requires an approved plan, a captured diff and an explicit apply decision.</footer>
     </main>

@@ -1,0 +1,81 @@
+import * as vscode from "vscode";
+import * as fs from "node:fs";
+import * as path from "node:path";
+import * as http from "node:http";
+import { randomBytes } from "node:crypto";
+import { isAllowed } from "./allowlist";
+
+function readToken(): string {
+  const dir = vscode.workspace.getConfiguration("gatehouse").get<string>("dataDir") ?? "";
+  if (!dir) throw new Error("gatehouse.dataDir is not set — point it at the folder containing api-token.");
+  return fs.readFileSync(path.join(dir, "api-token"), "utf8").trim();
+}
+
+function httpRequest(base: string, method: string, urlPath: string, body: string | undefined, token: string) {
+  return new Promise<{ status: number; text: string }>((resolve, reject) => {
+    const target = new URL(base + urlPath);
+    const req = http.request({
+      hostname: target.hostname,
+      port: target.port,
+      path: target.pathname + target.search,
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "X-HACC-Token": token,
+        ...(body ? { "Content-Length": Buffer.byteLength(body) } : {}),
+      },
+      timeout: 10000,
+    }, res => {
+      let text = "";
+      res.setEncoding("utf8");
+      res.on("data", (c: string) => { text += c; });
+      res.on("end", () => resolve({ status: res.statusCode ?? 0, text }));
+    });
+    req.on("timeout", () => { req.destroy(new Error("API request timed out")); });
+    req.on("error", reject);
+    if (body) req.write(body);
+    req.end();
+  });
+}
+
+export function activate(ctx: vscode.ExtensionContext) {
+  ctx.subscriptions.push(
+    vscode.commands.registerCommand("gatehouse.open", () => openPanel(ctx)),
+    vscode.commands.registerCommand("gatehouse.openInBrowser", () =>
+      vscode.env.openExternal(vscode.Uri.parse("http://127.0.0.1:5173"))),
+    vscode.commands.registerCommand("gatehouse.openWorktree", (dir?: string) => {
+      if (!dir) return void vscode.window.showErrorMessage("No worktree path supplied.");
+      return vscode.commands.executeCommand("vscode.openFolder", vscode.Uri.file(dir), { forceNewWindow: true });
+    }),
+  );
+}
+
+function openPanel(ctx: vscode.ExtensionContext) {
+  const media = vscode.Uri.joinPath(ctx.extensionUri, "media");
+  const panel = vscode.window.createWebviewPanel("gatehouse", "Agent Gatehouse", vscode.ViewColumn.Beside,
+    { enableScripts: true, localResourceRoots: [media], retainContextWhenHidden: true });
+  const nonce = randomBytes(16).toString("hex");
+  let html = fs.readFileSync(path.join(media.fsPath, "index.html"), "utf8");
+  const base = panel.webview.asWebviewUri(media).toString();
+  html = html
+    .replace(/(src|href)="\.?\/?assets\//g, `$1="${base}/assets/`)
+    .replace("<head>", `<head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${panel.webview.cspSource} data:; style-src ${panel.webview.cspSource}; script-src 'nonce-${nonce}' ${panel.webview.cspSource}; font-src ${panel.webview.cspSource};">`)
+    .replace(/<script type="module"/, `<script nonce="${nonce}" type="module"`);
+  panel.webview.html = html;
+
+  const apiBase = vscode.workspace.getConfiguration("gatehouse").get<string>("apiBase")!;
+  panel.webview.onDidReceiveMessage(async (m: { id: number; type: string; method: string; path: string; body?: string }) => {
+    if (m.type !== "api") return;
+    if (!isAllowed(m.method, m.path)) {
+      return void panel.webview.postMessage({ id: m.id, status: 403, body: JSON.stringify({ error: "Blocked by extension allowlist" }) });
+    }
+    try {
+      const r = await httpRequest(apiBase, m.method, m.path, m.body, readToken());
+      panel.webview.postMessage({ id: m.id, status: r.status, body: r.text });
+    } catch (e) {
+      panel.webview.postMessage({ id: m.id, status: 502, body: JSON.stringify({ error: String(e) }) });
+    }
+  });
+}
+
+export function deactivate() {}

@@ -1,0 +1,31 @@
+{
+  "name": "agent-gatehouse",
+  "displayName": "Agent Gatehouse",
+  "publisher": "phuongsky",
+  "version": "0.2.1",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./out/extension.js",
+  "categories": ["Other"],
+  "contributes": {
+    "commands": [
+      { "command": "gatehouse.open", "title": "Agent Gatehouse: Open Dashboard" },
+      { "command": "gatehouse.openInBrowser", "title": "Agent Gatehouse: Open in Browser" },
+      { "command": "gatehouse.openWorktree", "title": "Agent Gatehouse: Open Execution Worktree" }
+    ],
+    "configuration": {
+      "properties": {
+        "gatehouse.apiBase": { "type": "string", "default": "http://127.0.0.1:4317" },
+        "gatehouse.dataDir": { "type": "string", "default": "", "description": "Folder containing api-token" }
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p .",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.7.2"
+  }
+}

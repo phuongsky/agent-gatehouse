@@ -15,6 +15,7 @@ const stamp = () => new Date().toISOString();
 router.get("/health", (_req, res) => {
   const body: Record<string, unknown> = { ok: true, name: "HACC", mode: "controlled" };
   if (config.executorLevel !== "off") body.executor = config.executorLevel;
+  if (config.maestroStateDir) body.maestro = true;
   res.json(body);
 });
 router.get("/agents", (_req, res) => res.json(agents));

@@ -38,8 +38,23 @@ With no API keys configured the `mock` provider is used, so you can try the full
 
 Never commit `.env`. CLI execution is opt-in and gives the child process its own filesystem/network access; see [security](docs/security.md).
 
+## Antigravity webview panel (optional, 0.2.1)
+
+Open the dashboard inside the Antigravity IDE as a webview panel:
+
+```bash
+npm run build && npm run package:ext
+antigravity --install-extension extensions/antigravity/agent-gatehouse-0.2.1.vsix
+```
+
+Then restart Antigravity and run **Agent Gatehouse: Open Dashboard** (or **Open in Browser** as fallback). If the server stores its token outside the project directory, set the `gatehouse.dataDir` setting so the extension can read `api-token`. The extension proxies requests through an allowlist of API endpoints; anything else gets a 403.
+
+## Maestro state bridge (optional, 0.2.2)
+
+Set `HACC_MAESTRO_STATE_DIR` and `HACC_ALLOWED_MAESTRO_ROOTS` (semicolon-separated folders that may be read) to enable the read-only bridge; without both, it rejects everything. See [Maestro docs](docs/maestro.md#state-directory-bridge-022-infrastructure-only).
+
 ## Status
-This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. There is no executor that edits code, no streaming, and no embedded Antigravity panel. See the [roadmap](docs/architecture.md#6-roadmap).
+This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. The controlled executor runs allowlisted commands behind approval; there is no streaming yet. See the [roadmap](docs/architecture.md#6-roadmap).
 
 ## Docs
 - [Architecture & roadmap](docs/architecture.md)

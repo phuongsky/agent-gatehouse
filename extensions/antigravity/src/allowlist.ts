@@ -1,0 +1,15 @@
+const ALLOWED: Array<[string, RegExp]> = [
+  ["GET", /^\/api\/(health|agents|providers|projects|tasks|approvals|audit|executions|maestro(\/(sessions.*)?)?)$/],
+  ["GET", /^\/api\/tasks\/[\w-]+\/runs$/],
+  ["GET", /^\/api\/executions\/[\w-]+$/],
+  ["POST", /^\/api\/(tasks|projects)$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/(run-agent|approval|link-maestro)$/],
+  ["POST", /^\/api\/approvals\/[\w-]+\/decision$/],
+  ["POST", /^\/api\/executions(\/[\w-]+\/(capture|apply|discard))?$/],
+];
+
+export function isAllowed(method: string, urlPath: string): boolean {
+  const clean = urlPath.split("?")[0] ?? "";
+  if (clean.includes("..") || !clean.startsWith("/api/") || clean.includes("//")) return false;
+  return ALLOWED.some(([m, re]) => m === method.toUpperCase() && re.test(clean));
+}

@@ -13,6 +13,7 @@ export const config = {
   executorLevel: (["off", "dry-run", "worktree", "apply"].includes(process.env.HACC_EXECUTOR ?? "")
     ? process.env.HACC_EXECUTOR : "off") as "off" | "dry-run" | "worktree" | "apply",
   maestroStateDir: process.env.HACC_MAESTRO_STATE_DIR ?? "",
+  maestroAllowedRoots: list(process.env.HACC_ALLOWED_MAESTRO_ROOTS),
   openai: {
     baseUrl: process.env.OPENAI_BASE_URL,
     apiKey: process.env.OPENAI_API_KEY,
