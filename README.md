@@ -42,10 +42,17 @@ Never commit `.env`. CLI execution is opt-in and gives the child process its own
 
 Open the dashboard inside the Antigravity IDE as a webview panel:
 
+The `.vsix` is not committed (it is a build artifact), so build it first:
+
 ```bash
-npm run build && npm run package:ext
-antigravity --install-extension extensions/antigravity/agent-gatehouse-0.2.1.vsix
+npm ci
+npm run package:ext      # builds server + dashboard + extension, writes extensions/antigravity/agent-gatehouse-0.2.1.vsix
 ```
+
+Install it with either method:
+
+- **From the UI (works everywhere):** in Antigravity press `Ctrl+Shift+P` → **Extensions: Install from VSIX…** → pick the file.
+- **From a terminal:** `antigravity --install-extension extensions/antigravity/agent-gatehouse-0.2.1.vsix` (the IDE's shell command must be on your PATH). Do not use `agy`: that is the Antigravity agent CLI and has no `--install-extension`.
 
 Then restart Antigravity and run **Agent Gatehouse: Open Dashboard** (or **Open in Browser** as fallback). If the server stores its token outside the project directory, set the `gatehouse.dataDir` setting so the extension can read `api-token`. The extension proxies requests through an allowlist of API endpoints; anything else gets a 403.
 
