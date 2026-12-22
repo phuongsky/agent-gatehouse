@@ -1,0 +1,145 @@
+From 220ac7ce83d7b548cd21b6556aabbace993baaff Mon Sep 17 00:00:00 2001
+From: hacc <h@h>
+Date: Tue, 22 Dec 2026 10:53:05 +0700
+Subject: [PATCH] feat(ui): register projects, pick a project per task, show
+ project on tasks/results
+
+---
+ server/index.ts |  7 +++++++
+ src/App.tsx     | 39 ++++++++++++++++++++++++++++++++++-----
+ src/style.css   |  2 +-
+ 3 files changed, 42 insertions(+), 6 deletions(-)
+
+diff --git a/server/index.ts b/server/index.ts
+index 2b5e13c..066af8e 100644
+--- a/server/index.ts
++++ b/server/index.ts
+@@ -41,6 +41,13 @@ if (config.maestroStateDir) {
+   startMaestroWatcher();
+ }
+ 
++// JSON errors for the API (never HTML or stack traces): validation -> 400, everything else -> 400 with the message.
++app.use("/api", (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
++  const message = err instanceof Error ? err.message : String(err);
++  const issues = (err as { issues?: Array<{ path: Array<string | number>; message: string }> })?.issues;
++  res.status(400).json({ error: issues ? issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ") : message });
++});
++
+ const webDist = path.resolve("dist/web");
+ if (fs.existsSync(webDist)) {
+   app.use(express.static(webDist));
+diff --git a/src/App.tsx b/src/App.tsx
+index 83447bd..d69087f 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -4,7 +4,8 @@ import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyh
+ const API = "http://127.0.0.1:4317/api";
+ type Agent = { id: string; name: string; description: string; defaultProvider: string };
+ type Provider = { id: string; kind: string; available: boolean };
+-type Task = { id: string; title: string; request: string; status: string; created_at: string };
++type Task = { id: string; title: string; request: string; status: string; created_at: string; project_id?: string | null };
++type Project = { id: string; name: string; root_path: string };
+ type Run = { id: string; agent_id: string; provider_id: string; status: string; output?: string; error?: string };
+ type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
+ type Execution = { id: string; task_id: string; project_id: string; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
+@@ -65,6 +66,10 @@ export default function App() {
+   const [request, setRequest] = useState("");
+   const [message, setMessage] = useState("Connecting to local HACC service…");
+   const [busy, setBusy] = useState(false);
++  const [projects, setProjects] = useState<Project[]>([]);
++  const [projectId, setProjectId] = useState("");
++  const [projName, setProjName] = useState("");
++  const [projPath, setProjPath] = useState("");
+   const [approvals, setApprovals] = useState<Approval[]>([]);
+   const [executions, setExecutions] = useState<Execution[]>([]);
+   const [executorLevel, setExecutorLevel] = useState<string>("off");
+@@ -86,6 +91,7 @@ export default function App() {
+     void call<{ executor?: string; maestro?: boolean }>("/health")
+       .then(h => { setExecutorLevel(h.executor ?? "off"); setMaestroOn(Boolean(h.maestro)); })
+       .catch(() => setExecutorLevel("off"));
++    void call<Project[]>("/projects").then(setProjects).catch(() => setProjects([]));
+     void call<Approval[]>("/approvals").then(setApprovals).catch(() => setApprovals([]));
+     void call<Execution[]>("/executions").then(setExecutions).catch(() => setExecutions([]));
+     void call<MaestroSession[]>("/maestro/sessions").then(setMaestroSessions).catch(() => setMaestroSessions([]));
+@@ -108,10 +114,23 @@ export default function App() {
+     if (!title.trim() || request.trim().length < 5) { setMessage("Enter a task title and a requirement of at least 5 characters."); return; }
+     setBusy(true);
+     try {
+-      const x = await call<{id:string}>("/tasks", { method: "POST", body: JSON.stringify({ title, request }) });
++      const x = await call<{id:string}>("/tasks", { method: "POST", body: JSON.stringify({ title, request, projectId: projectId || undefined }) });
+       setTitle(""); setRequest(""); setSelected(x.id); await refresh();
+     } catch (e) { setMessage(String(e)); } finally { setBusy(false); }
+   }
++  async function addProject(e: React.FormEvent) {
++    e.preventDefault();
++    if (!projName.trim() || !projPath.trim()) { setMessage("Enter a project name and its folder path."); return; }
++    setBusy(true);
++    try {
++      const x = await call<{ id: string }>("/projects", { method: "POST", body: JSON.stringify({ name: projName.trim(), rootPath: projPath.trim() }) });
++      setProjName(""); setProjPath(""); setProjectId(x.id); setMessage("Project registered.");
++      await refresh();
++    } catch (err) { setMessage(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
++  }
++  const projectName = (id?: string | null) => projects.find(p => p.id === id)?.name ?? "no project";
++  const selectedTask = tasks.find(t => t.id === selected);
++
+   async function runAgent(agent: Agent) {
+     if (!selected) return;
+     const provider = providers.find(p => p.id === agent.defaultProvider && p.available)
+@@ -206,7 +225,7 @@ export default function App() {
+   return <div className="shell">
+     <aside className="sidebar">
+       <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
+-      {([["overview", "Overview", Activity], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck]] as const).map(([id, label, Icon]) =>
++      {([["overview", "Overview", Activity], ["projects", "Projects", FolderGit2], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck]] as const).map(([id, label, Icon]) =>
+         <button key={id} className="nav" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon size={17}/> {label}</button>)}
+       {executorLevel !== "off" && <button className="nav" onClick={() => document.getElementById("executor")?.scrollIntoView({ behavior: "smooth" })}><FolderGit2 size={17}/> Executor</button>}
+       {maestroOn && <button className="nav" onClick={() => document.getElementById("maestro")?.scrollIntoView({ behavior: "smooth" })}><TerminalSquare size={17}/> Maestro</button>}
+@@ -222,16 +241,26 @@ export default function App() {
+         <div className="stat"><span>Tasks</span><b>{tasks.length.toString().padStart(2,"0")}</b><small>Persisted in SQLite</small></div>
+         <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
+       </section>
++      <section className="panel" id="projects">
++        <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Register the folder first; it must be inside HACC_ALLOWED_PROJECT_ROOTS.</p></div><span className="pill">{projects.length} registered</span></div>
++        {projects.map(p => <div className="task-row" key={p.id}><span><b>{p.name}</b><small>{p.root_path}</small></span></div>)}
++        <form onSubmit={addProject} className="inline-form">
++          <input value={projName} onChange={e=>setProjName(e.target.value)} placeholder="Project name"/>
++          <input value={projPath} onChange={e=>setProjPath(e.target.value)} placeholder="Folder path, e.g. E:\Project\my-app"/>
++          <button className="ghost" type="submit" disabled={busy}><Plus size={15}/> Add project</button>
++        </form>
++      </section>
+       <div className="content-grid">
+         <section className="panel task-panel">
+           <div className="panel-head"><div><h2>New task</h2><p>Submit a request for independent agent analysis.</p></div><span className="pill">Analysis only</span></div>
+           <form onSubmit={createTask}>
+             <label>Task title<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Design employee shift scheduling"/></label>
++            <label>Project<select value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">(no project: analysis only)</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+             <label>Requirement<textarea required minLength={5} rows={5} value={request} onChange={e=>setRequest(e.target.value)} placeholder="Describe the goal, constraints and expected outcome…"/></label>
+             <button className="primary" type="submit" disabled={busy}><Plus size={16}/> Create task</button>
+           </form>
+           <div className="task-list-head"><h3>Recent tasks</h3><span>{tasks.length} total</span></div>
+-          {tasks.length === 0 ? <div className="empty">No tasks yet. Create your first orchestration task.</div> : tasks.map(t=><button key={t.id} className={`task-row ${selected===t.id?"chosen":""}`} onClick={()=>setSelected(t.id)}><span><b>{t.title}</b><small>{new Date(t.created_at).toLocaleString()}</small></span><em>{t.status}</em></button>)}
++          {tasks.length === 0 ? <div className="empty">No tasks yet. Create your first orchestration task.</div> : tasks.map(t=><button key={t.id} className={`task-row ${selected===t.id?"chosen":""}`} onClick={()=>setSelected(t.id)}><span><b>{t.title}</b><small>{projectName(t.project_id)} · {new Date(t.created_at).toLocaleString()}</small></span><em>{t.status}</em></button>)}
+         </section>
+         <section className="panel agents-panel" id="agents">
+           <div className="panel-head"><div><h2>Specialist agents</h2><p>Run agents independently against the selected task.</p></div></div>
+@@ -241,7 +270,7 @@ export default function App() {
+         </section>
+       </div>
+       <section className="panel results" id="results">
+-        <div className="panel-head"><div><h2>Agent results</h2><p>{selected ? "Outputs for the selected task" : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
++        <div className="panel-head"><div><h2>Agent results</h2><p>{selectedTask ? `Task: ${selectedTask.title} · Project: ${projectName(selectedTask.project_id)}` : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
+         {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small></div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
+       </section>
+       {executorLevel !== "off" && <section className="panel results" id="executor">
+diff --git a/src/style.css b/src/style.css
+index 2e1089e..5cc69d9 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -1,2 +1,2 @@
+ :root{font-family:"Segoe UI",Arial,sans-serif;color:#172033;background:#f4f6fa;font-synthesis:none;text-rendering:optimizeLegibility}
+-*{box-sizing:border-box}body{margin:0;min-width:320px}button,input,textarea{font:inherit}.shell{min-height:100vh;display:grid;grid-template-columns:244px 1fr}.sidebar{background:#111b2b;color:#d6dfed;padding:25px 16px;display:flex;flex-direction:column;min-height:100vh}.brand{display:flex;align-items:center;gap:11px;padding:0 9px 32px}.brand-icon{width:38px;height:38px;border-radius:12px;background:#245eaa;display:grid;place-items:center;color:white}.brand b{display:block;font:700 15px "Segoe UI"}.brand small{display:block;color:#8798b0;font-size:11px;margin-top:3px}.nav{width:100%;border:0;background:none;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 13px;border-radius:9px;color:#a9b7ca;font-size:13px;margin:2px 0}.nav:hover{background:#1b2c45;color:#fff}.notice+.agent-row,.agents-panel>.notice:first-of-type{margin-top:0}.side-note{margin-top:auto;border:1px solid #34445b;border-radius:10px;padding:13px;display:flex;gap:10px;color:#8db8f2;font-size:12px}.side-note small{display:block;color:#a8b5c8;margin-top:5px;line-height:1.4}.version{font-size:10px;color:#718199;margin:16px 4px 0}.main{padding:34px clamp(20px,4vw,58px);max-width:1600px;width:100%;margin:0 auto}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.eyebrow{font-size:10px;letter-spacing:1.4px;color:#718096;font-weight:700}h1,h2,h3,p{margin:0}h1{font:700 29px "Segoe UI";margin:8px 0 5px;color:#152238}header p,.panel-head p{font-size:12px;color:#7b8799}.ghost,.primary,.run-btn{border:0;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:600}.ghost{padding:9px 12px;background:white;border:1px solid #e1e6ee;color:#475569;font-size:12px}.status-line{display:flex;align-items:center;gap:9px;background:#eaf5ef;border:1px solid #d7ebdf;color:#326c4b;padding:10px 13px;border-radius:8px;font-size:11px;margin-bottom:18px}.green-dot{width:7px;height:7px;border-radius:50%;background:#28a365}.local-tag{margin-left:auto;color:#648b73}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}.stat,.panel{background:#fff;border:1px solid #e7ebf1;border-radius:12px;box-shadow:0 2px 8px #17203305}.stat{padding:16px}.stat span,.stat small{display:block;color:#7d8999;font-size:11px}.stat b{display:block;font:700 25px "Segoe UI";margin:8px 0 4px;color:#18263b}.stat .locked{font-size:17px;color:#bd7b28;margin:13px 0 8px}.content-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:16px}.panel{padding:19px;margin-bottom:16px}.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-head h2{font:600 16px "Segoe UI";margin-bottom:5px}.pill{font-size:10px;color:#2b6aab;background:#edf5ff;border-radius:20px;padding:6px 9px}form label{display:block;font-size:11px;color:#586579;font-weight:600;margin-bottom:13px}input,textarea{display:block;width:100%;margin-top:7px;border:1px solid #dfe5ed;border-radius:7px;padding:10px 11px;outline:none;color:#1b2b43;background:#fbfcfe;font-size:12px}input:focus,textarea:focus{border-color:#6d9bd2}textarea{resize:vertical}.primary{background:#2868b2;color:white;padding:10px 14px;font-size:12px}.primary:disabled,.run-btn:disabled{opacity:.45;cursor:not-allowed}.task-list-head{display:flex;justify-content:space-between;align-items:center;margin:23px 0 9px}.task-list-head h3{font-size:12px}.task-list-head span{font-size:10px;color:#8490a0}.task-row{width:100%;border:1px solid transparent;background:#f8fafd;padding:10px;border-radius:8px;display:flex;justify-content:space-between;text-align:left;align-items:center;margin:5px 0;cursor:pointer}.task-row.chosen{border-color:#9bbce2;background:#f0f6fd}.task-row b,.task-row small{display:block}.task-row b{font-size:11px;color:#29384d}.task-row small{font-size:9px;color:#8b96a5;margin-top:4px}.task-row em{font-size:9px;color:#567a9f;font-style:normal}.agent-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #edf0f4}.agent-avatar{width:34px;height:34px;border-radius:9px;background:#edf4fc;color:#3675b7;display:grid;place-items:center}.agent-info{min-width:0;flex:1}.agent-info b,.agent-info small,.agent-info span{display:block}.agent-info b{font-size:11px}.agent-info small{font-size:10px;color:#7c899a;margin:3px 0;line-height:1.35}.agent-info span{font-size:9px;color:#6686a8}.run-btn{background:#edf4fc;color:#2c68a7;padding:7px 12px;font-size:10px}.notice{display:flex;gap:9px;background:#fff8e9;color:#9a702a;padding:11px;border-radius:8px;font-size:10px;line-height:1.5;margin-top:15px}.results{min-height:140px}.result{border-top:1px solid #edf0f4;padding:13px 0}.result-top{display:flex;align-items:center;gap:10px;font-size:11px}.result-top small{color:#8792a0;margin-left:auto}.run-status{font-size:9px;border-radius:20px;padding:4px 7px;background:#edf4fc;color:#4274a5}.run-status.failed{background:#fff0f0;color:#b74b4b}.result pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;background:#f7f9fc;border:1px solid #edf0f4;padding:12px;border-radius:7px;font:11px/1.55 Consolas,monospace;color:#35445a;margin:9px 0 0}.empty{padding:25px;text-align:center;color:#929dad;background:#fafbfd;border-radius:8px;font-size:11px}.exec-prepare{display:flex;gap:8px;margin-bottom:12px;align-items:center}.exec-prepare select{flex:1;border:1px solid #dfe5ed;border-radius:7px;padding:9px 10px;background:#fbfcfe;color:#1b2b43;font-size:12px}.exec-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}.diff-view{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;background:#f7f9fc;border:1px solid #edf0f4;padding:12px;border-radius:7px;font:11px/1.55 Consolas,monospace;color:#35445a;margin:9px 0 0}footer{font-size:10px;color:#8792a1;padding:8px 2px 22px}@media(max-width:950px){.shell{grid-template-columns:1fr}.sidebar{min-height:auto;padding:13px;display:block}.brand{padding:0 5px 10px}.nav{display:inline-flex;padding:8px;margin:0 2px}.side-note,.version{display:none}.main{padding:22px 15px}.content-grid{grid-template-columns:1fr}}@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start;gap:10px}h1{font-size:23px}.panel{padding:14px}}
++*{box-sizing:border-box}body{margin:0;min-width:320px}button,input,textarea{font:inherit}.shell{min-height:100vh;display:grid;grid-template-columns:244px 1fr}.sidebar{background:#111b2b;color:#d6dfed;padding:25px 16px;display:flex;flex-direction:column;min-height:100vh}.brand{display:flex;align-items:center;gap:11px;padding:0 9px 32px}.brand-icon{width:38px;height:38px;border-radius:12px;background:#245eaa;display:grid;place-items:center;color:white}.brand b{display:block;font:700 15px "Segoe UI"}.brand small{display:block;color:#8798b0;font-size:11px;margin-top:3px}.nav{width:100%;border:0;background:none;text-align:left;cursor:pointer;display:flex;gap:12px;align-items:center;padding:12px 13px;border-radius:9px;color:#a9b7ca;font-size:13px;margin:2px 0}.nav:hover{background:#1b2c45;color:#fff}.notice+.agent-row,.agents-panel>.notice:first-of-type{margin-top:0}.side-note{margin-top:auto;border:1px solid #34445b;border-radius:10px;padding:13px;display:flex;gap:10px;color:#8db8f2;font-size:12px}.side-note small{display:block;color:#a8b5c8;margin-top:5px;line-height:1.4}.version{font-size:10px;color:#718199;margin:16px 4px 0}.main{padding:34px clamp(20px,4vw,58px);max-width:1600px;width:100%;margin:0 auto}header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.eyebrow{font-size:10px;letter-spacing:1.4px;color:#718096;font-weight:700}h1,h2,h3,p{margin:0}h1{font:700 29px "Segoe UI";margin:8px 0 5px;color:#152238}header p,.panel-head p{font-size:12px;color:#7b8799}.ghost,.primary,.run-btn{border:0;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;font-weight:600}.ghost{padding:9px 12px;background:white;border:1px solid #e1e6ee;color:#475569;font-size:12px}.status-line{display:flex;align-items:center;gap:9px;background:#eaf5ef;border:1px solid #d7ebdf;color:#326c4b;padding:10px 13px;border-radius:8px;font-size:11px;margin-bottom:18px}.green-dot{width:7px;height:7px;border-radius:50%;background:#28a365}.local-tag{margin-left:auto;color:#648b73}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:18px}.stat,.panel{background:#fff;border:1px solid #e7ebf1;border-radius:12px;box-shadow:0 2px 8px #17203305}.stat{padding:16px}.stat span,.stat small{display:block;color:#7d8999;font-size:11px}.stat b{display:block;font:700 25px "Segoe UI";margin:8px 0 4px;color:#18263b}.stat .locked{font-size:17px;color:#bd7b28;margin:13px 0 8px}.content-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:16px}.panel{padding:19px;margin-bottom:16px}.panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px}.panel-head h2{font:600 16px "Segoe UI";margin-bottom:5px}.pill{font-size:10px;color:#2b6aab;background:#edf5ff;border-radius:20px;padding:6px 9px}form label{display:block;font-size:11px;color:#586579;font-weight:600;margin-bottom:13px}input,textarea{display:block;width:100%;margin-top:7px;border:1px solid #dfe5ed;border-radius:7px;padding:10px 11px;outline:none;color:#1b2b43;background:#fbfcfe;font-size:12px}input:focus,textarea:focus{border-color:#6d9bd2}textarea{resize:vertical}.primary{background:#2868b2;color:white;padding:10px 14px;font-size:12px}.primary:disabled,.run-btn:disabled{opacity:.45;cursor:not-allowed}.task-list-head{display:flex;justify-content:space-between;align-items:center;margin:23px 0 9px}.task-list-head h3{font-size:12px}.task-list-head span{font-size:10px;color:#8490a0}.task-row{width:100%;border:1px solid transparent;background:#f8fafd;padding:10px;border-radius:8px;display:flex;justify-content:space-between;text-align:left;align-items:center;margin:5px 0;cursor:pointer}.task-row.chosen{border-color:#9bbce2;background:#f0f6fd}.task-row b,.task-row small{display:block}.task-row b{font-size:11px;color:#29384d}.task-row small{font-size:9px;color:#8b96a5;margin-top:4px}.task-row em{font-size:9px;color:#567a9f;font-style:normal}.agent-row{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid #edf0f4}.agent-avatar{width:34px;height:34px;border-radius:9px;background:#edf4fc;color:#3675b7;display:grid;place-items:center}.agent-info{min-width:0;flex:1}.agent-info b,.agent-info small,.agent-info span{display:block}.agent-info b{font-size:11px}.agent-info small{font-size:10px;color:#7c899a;margin:3px 0;line-height:1.35}.agent-info span{font-size:9px;color:#6686a8}.run-btn{background:#edf4fc;color:#2c68a7;padding:7px 12px;font-size:10px}.notice{display:flex;gap:9px;background:#fff8e9;color:#9a702a;padding:11px;border-radius:8px;font-size:10px;line-height:1.5;margin-top:15px}.results{min-height:140px}.result{border-top:1px solid #edf0f4;padding:13px 0}.result-top{display:flex;align-items:center;gap:10px;font-size:11px}.result-top small{color:#8792a0;margin-left:auto}.run-status{font-size:9px;border-radius:20px;padding:4px 7px;background:#edf4fc;color:#4274a5}.run-status.failed{background:#fff0f0;color:#b74b4b}.result pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;background:#f7f9fc;border:1px solid #edf0f4;padding:12px;border-radius:7px;font:11px/1.55 Consolas,monospace;color:#35445a;margin:9px 0 0}.empty{padding:25px;text-align:center;color:#929dad;background:#fafbfd;border-radius:8px;font-size:11px}.inline-form{display:flex;gap:8px;margin-top:10px;align-items:center}.inline-form input{margin-top:0}select{display:block;width:100%;margin-top:7px;border:1px solid #dfe5ed;border-radius:7px;padding:10px 11px;background:#fbfcfe;color:#1b2b43;font-size:12px}.exec-prepare{display:flex;gap:8px;margin-bottom:12px;align-items:center}.exec-prepare select{flex:1;border:1px solid #dfe5ed;border-radius:7px;padding:9px 10px;background:#fbfcfe;color:#1b2b43;font-size:12px}.exec-actions{display:flex;gap:8px;margin-top:9px;flex-wrap:wrap}.diff-view{white-space:pre-wrap;overflow-wrap:anywhere;max-height:330px;overflow:auto;background:#f7f9fc;border:1px solid #edf0f4;padding:12px;border-radius:7px;font:11px/1.55 Consolas,monospace;color:#35445a;margin:9px 0 0}footer{font-size:10px;color:#8792a1;padding:8px 2px 22px}@media(max-width:950px){.shell{grid-template-columns:1fr}.sidebar{min-height:auto;padding:13px;display:block}.brand{padding:0 5px 10px}.nav{display:inline-flex;padding:8px;margin:0 2px}.side-note,.version{display:none}.main{padding:22px 15px}.content-grid{grid-template-columns:1fr}}@media(max-width:600px){.stats{grid-template-columns:repeat(2,1fr)}header{align-items:flex-start;gap:10px}h1{font-size:23px}.panel{padding:14px}}
+-- 
+2.43.0
+

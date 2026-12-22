@@ -4,7 +4,8 @@ import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyh
 const API = "http://127.0.0.1:4317/api";
 type Agent = { id: string; name: string; description: string; defaultProvider: string };
 type Provider = { id: string; kind: string; available: boolean };
-type Task = { id: string; title: string; request: string; status: string; created_at: string };
+type Task = { id: string; title: string; request: string; status: string; created_at: string; project_id?: string | null };
+type Project = { id: string; name: string; root_path: string };
 type Run = { id: string; agent_id: string; provider_id: string; status: string; output?: string; error?: string };
 type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
 type Execution = { id: string; task_id: string; project_id: string; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
@@ -65,6 +66,10 @@ export default function App() {
   const [request, setRequest] = useState("");
   const [message, setMessage] = useState("Connecting to local HACC service…");
   const [busy, setBusy] = useState(false);
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [projectId, setProjectId] = useState("");
+  const [projName, setProjName] = useState("");
+  const [projPath, setProjPath] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [executorLevel, setExecutorLevel] = useState<string>("off");
@@ -86,6 +91,7 @@ export default function App() {
     void call<{ executor?: string; maestro?: boolean }>("/health")
       .then(h => { setExecutorLevel(h.executor ?? "off"); setMaestroOn(Boolean(h.maestro)); })
       .catch(() => setExecutorLevel("off"));
+    void call<Project[]>("/projects").then(setProjects).catch(() => setProjects([]));
     void call<Approval[]>("/approvals").then(setApprovals).catch(() => setApprovals([]));
     void call<Execution[]>("/executions").then(setExecutions).catch(() => setExecutions([]));
     void call<MaestroSession[]>("/maestro/sessions").then(setMaestroSessions).catch(() => setMaestroSessions([]));
@@ -108,10 +114,23 @@ export default function App() {
     if (!title.trim() || request.trim().length < 5) { setMessage("Enter a task title and a requirement of at least 5 characters."); return; }
     setBusy(true);
     try {
-      const x = await call<{id:string}>("/tasks", { method: "POST", body: JSON.stringify({ title, request }) });
+      const x = await call<{id:string}>("/tasks", { method: "POST", body: JSON.stringify({ title, request, projectId: projectId || undefined }) });
       setTitle(""); setRequest(""); setSelected(x.id); await refresh();
     } catch (e) { setMessage(String(e)); } finally { setBusy(false); }
   }
+  async function addProject(e: React.FormEvent) {
+    e.preventDefault();
+    if (!projName.trim() || !projPath.trim()) { setMessage("Enter a project name and its folder path."); return; }
+    setBusy(true);
+    try {
+      const x = await call<{ id: string }>("/projects", { method: "POST", body: JSON.stringify({ name: projName.trim(), rootPath: projPath.trim() }) });
+      setProjName(""); setProjPath(""); setProjectId(x.id); setMessage("Project registered.");
+      await refresh();
+    } catch (err) { setMessage(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+  }
+  const projectName = (id?: string | null) => projects.find(p => p.id === id)?.name ?? "no project";
+  const selectedTask = tasks.find(t => t.id === selected);
+
   async function runAgent(agent: Agent) {
     if (!selected) return;
     const provider = providers.find(p => p.id === agent.defaultProvider && p.available)
@@ -206,7 +225,7 @@ export default function App() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
-      {([["overview", "Overview", Activity], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck]] as const).map(([id, label, Icon]) =>
+      {([["overview", "Overview", Activity], ["projects", "Projects", FolderGit2], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck]] as const).map(([id, label, Icon]) =>
         <button key={id} className="nav" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon size={17}/> {label}</button>)}
       {executorLevel !== "off" && <button className="nav" onClick={() => document.getElementById("executor")?.scrollIntoView({ behavior: "smooth" })}><FolderGit2 size={17}/> Executor</button>}
       {maestroOn && <button className="nav" onClick={() => document.getElementById("maestro")?.scrollIntoView({ behavior: "smooth" })}><TerminalSquare size={17}/> Maestro</button>}
@@ -222,16 +241,26 @@ export default function App() {
         <div className="stat"><span>Tasks</span><b>{tasks.length.toString().padStart(2,"0")}</b><small>Persisted in SQLite</small></div>
         <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
       </section>
+      <section className="panel" id="projects">
+        <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Register the folder first; it must be inside HACC_ALLOWED_PROJECT_ROOTS.</p></div><span className="pill">{projects.length} registered</span></div>
+        {projects.map(p => <div className="task-row" key={p.id}><span><b>{p.name}</b><small>{p.root_path}</small></span></div>)}
+        <form onSubmit={addProject} className="inline-form">
+          <input value={projName} onChange={e=>setProjName(e.target.value)} placeholder="Project name"/>
+          <input value={projPath} onChange={e=>setProjPath(e.target.value)} placeholder="Folder path, e.g. E:\Project\my-app"/>
+          <button className="ghost" type="submit" disabled={busy}><Plus size={15}/> Add project</button>
+        </form>
+      </section>
       <div className="content-grid">
         <section className="panel task-panel">
           <div className="panel-head"><div><h2>New task</h2><p>Submit a request for independent agent analysis.</p></div><span className="pill">Analysis only</span></div>
           <form onSubmit={createTask}>
             <label>Task title<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Design employee shift scheduling"/></label>
+            <label>Project<select value={projectId} onChange={e=>setProjectId(e.target.value)}><option value="">(no project: analysis only)</option>{projects.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
             <label>Requirement<textarea required minLength={5} rows={5} value={request} onChange={e=>setRequest(e.target.value)} placeholder="Describe the goal, constraints and expected outcome…"/></label>
             <button className="primary" type="submit" disabled={busy}><Plus size={16}/> Create task</button>
           </form>
           <div className="task-list-head"><h3>Recent tasks</h3><span>{tasks.length} total</span></div>
-          {tasks.length === 0 ? <div className="empty">No tasks yet. Create your first orchestration task.</div> : tasks.map(t=><button key={t.id} className={`task-row ${selected===t.id?"chosen":""}`} onClick={()=>setSelected(t.id)}><span><b>{t.title}</b><small>{new Date(t.created_at).toLocaleString()}</small></span><em>{t.status}</em></button>)}
+          {tasks.length === 0 ? <div className="empty">No tasks yet. Create your first orchestration task.</div> : tasks.map(t=><button key={t.id} className={`task-row ${selected===t.id?"chosen":""}`} onClick={()=>setSelected(t.id)}><span><b>{t.title}</b><small>{projectName(t.project_id)} · {new Date(t.created_at).toLocaleString()}</small></span><em>{t.status}</em></button>)}
         </section>
         <section className="panel agents-panel" id="agents">
           <div className="panel-head"><div><h2>Specialist agents</h2><p>Run agents independently against the selected task.</p></div></div>
@@ -241,7 +270,7 @@ export default function App() {
         </section>
       </div>
       <section className="panel results" id="results">
-        <div className="panel-head"><div><h2>Agent results</h2><p>{selected ? "Outputs for the selected task" : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
+        <div className="panel-head"><div><h2>Agent results</h2><p>{selectedTask ? `Task: ${selectedTask.title} · Project: ${projectName(selectedTask.project_id)}` : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
         {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small></div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
       </section>
       {executorLevel !== "off" && <section className="panel results" id="executor">

@@ -41,6 +41,13 @@ if (config.maestroStateDir) {
   startMaestroWatcher();
 }
 
+// JSON errors for the API (never HTML or stack traces): validation -> 400, everything else -> 400 with the message.
+app.use("/api", (err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const message = err instanceof Error ? err.message : String(err);
+  const issues = (err as { issues?: Array<{ path: Array<string | number>; message: string }> })?.issues;
+  res.status(400).json({ error: issues ? issues.map(i => `${i.path.join(".")}: ${i.message}`).join("; ") : message });
+});
+
 const webDist = path.resolve("dist/web");
 if (fs.existsSync(webDist)) {
   app.use(express.static(webDist));
