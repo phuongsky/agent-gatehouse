@@ -41,7 +41,9 @@
     "typecheck": "tsc --noEmit -p tsconfig.server.json",
     "build:ext": "cd extensions/antigravity && npm run build",
     "copy-media": "node scripts/copy-media.mjs",
-    "package:ext": "npm run build && npm install --prefix extensions/antigravity && npm run build:ext && node scripts/copy-media.mjs && npm run package --prefix extensions/antigravity"
+    "package:ext": "node scripts/doctor.mjs --deps && npm run build && npm install --prefix extensions/antigravity && npm run build:ext && node scripts/copy-media.mjs && npm run package --prefix extensions/antigravity",
+    "doctor": "node scripts/doctor.mjs",
+    "setup": "node scripts/doctor.mjs && npm install && npm run build"
   },
   "dependencies": {
     "cors": "^2.8.5",

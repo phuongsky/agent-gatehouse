@@ -20,6 +20,7 @@ git clone https://github.com/phuongsky/agent-gatehouse.git
 cd agent-gatehouse
 cp .env.example .env        # PowerShell: Copy-Item .env.example .env
 npm install
+npm run doctor     # optional: checks Node, git, dependencies and Windows file locks
 npm run dev
 ```
 
@@ -45,7 +46,7 @@ Open the dashboard inside the Antigravity IDE as a webview panel:
 The `.vsix` is not committed (it is a build artifact), so build it first:
 
 ```bash
-npm ci
+npm install
 npm run package:ext      # builds server + dashboard + extension, writes extensions/antigravity/agent-gatehouse-0.2.1.vsix
 ```
 
@@ -75,3 +76,11 @@ Run `npm run typecheck && npm test && npm run build` before opening a PR.
 
 ## License
 MIT. Third-party tools and dependencies keep their own licenses.
+
+## Troubleshooting (Windows)
+
+| Symptom | Cause / fix |
+|---|---|
+| `EPERM ... unlink ...esbuild.exe` during `npm ci` / `npm install` | A running `npm run dev` (or an editor/antivirus) holds `esbuild.exe`. Press Ctrl+C in the dev terminal, run `taskkill /F /IM esbuild.exe`, then retry. Use `npm install` rather than `npm ci` for local setup (`npm ci` deletes `node_modules` first). |
+| `'tsc' is not recognized` | Dependencies are missing or half-deleted after a failed install. Delete `node_modules`, run `npm install`, then `npm run doctor`. |
+| `agy: flags provided but not defined: -install-extension` | `agy` is the agent CLI. Install the `.vsix` from the IDE (`Ctrl+Shift+P` -> Extensions: Install from VSIX…). |

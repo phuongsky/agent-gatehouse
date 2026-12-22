@@ -1,0 +1,106 @@
+From 14b479f69f1eb7e1c172f9be4e6ccd2e788ab49a Mon Sep 17 00:00:00 2001
+From: hacc <h@h>
+Date: Tue, 22 Dec 2026 10:17:23 +0700
+Subject: [PATCH] chore: doctor preflight, setup script, Windows
+ troubleshooting
+
+---
+ README.md          | 11 ++++++++++-
+ package.json       |  4 +++-
+ scripts/doctor.mjs | 36 ++++++++++++++++++++++++++++++++++++
+ 3 files changed, 49 insertions(+), 2 deletions(-)
+ create mode 100644 scripts/doctor.mjs
+
+diff --git a/README.md b/README.md
+index efecd8d..4a5b5fa 100644
+--- a/README.md
++++ b/README.md
+@@ -20,6 +20,7 @@ git clone https://github.com/phuongsky/agent-gatehouse.git
+ cd agent-gatehouse
+ cp .env.example .env        # PowerShell: Copy-Item .env.example .env
+ npm install
++npm run doctor     # optional: checks Node, git, dependencies and Windows file locks
+ npm run dev
+ ```
+ 
+@@ -45,7 +46,7 @@ Open the dashboard inside the Antigravity IDE as a webview panel:
+ The `.vsix` is not committed (it is a build artifact), so build it first:
+ 
+ ```bash
+-npm ci
++npm install
+ npm run package:ext      # builds server + dashboard + extension, writes extensions/antigravity/agent-gatehouse-0.2.1.vsix
+ ```
+ 
+@@ -75,3 +76,11 @@ Run `npm run typecheck && npm test && npm run build` before opening a PR.
+ 
+ ## License
+ MIT. Third-party tools and dependencies keep their own licenses.
++
++## Troubleshooting (Windows)
++
++| Symptom | Cause / fix |
++|---|---|
++| `EPERM ... unlink ...esbuild.exe` during `npm ci` / `npm install` | A running `npm run dev` (or an editor/antivirus) holds `esbuild.exe`. Press Ctrl+C in the dev terminal, run `taskkill /F /IM esbuild.exe`, then retry. Use `npm install` rather than `npm ci` for local setup (`npm ci` deletes `node_modules` first). |
++| `'tsc' is not recognized` | Dependencies are missing or half-deleted after a failed install. Delete `node_modules`, run `npm install`, then `npm run doctor`. |
++| `agy: flags provided but not defined: -install-extension` | `agy` is the agent CLI. Install the `.vsix` from the IDE (`Ctrl+Shift+P` -> Extensions: Install from VSIX…). |
+diff --git a/package.json b/package.json
+index e3083e3..283a991 100644
+--- a/package.json
++++ b/package.json
+@@ -41,7 +41,9 @@
+     "typecheck": "tsc --noEmit -p tsconfig.server.json",
+     "build:ext": "cd extensions/antigravity && npm run build",
+     "copy-media": "node scripts/copy-media.mjs",
+-    "package:ext": "npm run build && npm install --prefix extensions/antigravity && npm run build:ext && node scripts/copy-media.mjs && npm run package --prefix extensions/antigravity"
++    "package:ext": "node scripts/doctor.mjs --deps && npm run build && npm install --prefix extensions/antigravity && npm run build:ext && node scripts/copy-media.mjs && npm run package --prefix extensions/antigravity",
++    "doctor": "node scripts/doctor.mjs",
++    "setup": "node scripts/doctor.mjs && npm install && npm run build"
+   },
+   "dependencies": {
+     "cors": "^2.8.5",
+diff --git a/scripts/doctor.mjs b/scripts/doctor.mjs
+new file mode 100644
+index 0000000..645e11a
+--- /dev/null
++++ b/scripts/doctor.mjs
+@@ -0,0 +1,36 @@
++// Preflight checks with actionable messages. Usage: node scripts/doctor.mjs [--deps]
++import fs from "node:fs";
++import path from "node:path";
++import { spawnSync } from "node:child_process";
++
++const needDeps = process.argv.includes("--deps");
++const problems = [];
++const ok = m => console.log(`  ok  ${m}`);
++const bad = (m, fix) => { problems.push(`${m}\n      -> ${fix}`); console.log(`  !!  ${m}`); };
++
++const major = Number(process.versions.node.split(".")[0]);
++const minor = Number(process.versions.node.split(".")[1]);
++if (major > 20 || (major === 20 && minor >= 11)) ok(`Node ${process.versions.node}`);
++else bad(`Node ${process.versions.node} is too old (need >= 20.11)`, "install Node 20 LTS or newer from https://nodejs.org");
++
++const git = spawnSync("git", ["--version"], { encoding: "utf8", shell: false });
++if (git.status === 0) ok(git.stdout.trim());
++else bad("git not found (needed for the controlled executor)", "install Git and reopen the terminal");
++
++const bin = path.resolve("node_modules", ".bin", process.platform === "win32" ? "tsc.cmd" : "tsc");
++if (fs.existsSync(bin)) ok("dependencies installed");
++else if (needDeps) bad("dependencies are not installed (this is why 'tsc is not recognized')", "run: npm install");
++
++// On Windows a running dev server keeps esbuild.exe open, so npm cannot delete/replace it (EPERM).
++const esbuild = path.resolve("node_modules", "@esbuild", "win32-x64", "esbuild.exe");
++if (process.platform === "win32" && fs.existsSync(esbuild)) {
++  try { fs.closeSync(fs.openSync(esbuild, "r+")); ok("esbuild.exe is not locked"); }
++  catch { bad("node_modules\\@esbuild\\win32-x64\\esbuild.exe is locked by another process (EPERM)",
++    "stop 'npm run dev' (Ctrl+C), close editors/terminals using this folder, run: taskkill /F /IM esbuild.exe /IM node.exe  then retry. If it persists, exclude the project folder from antivirus."); }
++}
++
++if (problems.length) {
++  console.error("\nSetup problems:\n" + problems.map(p => ` - ${p}`).join("\n"));
++  process.exit(1);
++}
++console.log("\nAll checks passed.");
+-- 
+2.43.0
+
