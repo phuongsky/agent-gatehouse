@@ -1,9 +1,11 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { query, run } from "../db.js";
+import { query, run, runCount } from "../db.js";
 import { config } from "../config.js";
 import { assertProjectAllowed } from "../security.js";
+import { validateExecutionPackage, normalizeRelativePath, sha256 } from "./package-validator.js";
+import { applyOperations } from "./apply-operations.js";
 import { createWorktree, capture, applyApproved, discard, headCommit } from "./worktree.js";
 
 const now = () => new Date().toISOString();
@@ -37,7 +39,9 @@ export async function createExecution(approvalId: string) {
   assertLevel("dry-run", "worktree", "apply");
   const approval = query<any>("SELECT * FROM approvals WHERE id=?", [approvalId])[0];
   if (!approval) throw new Error("Approval not found.");
-  if ((approval.kind ?? "plan") !== "plan") throw new Error("Approval is not a plan approval.");
+  if ((approval.kind ?? "plan") !== "plan" || JSON.parse(approval.scope_json || "{}").mode === "diff") {
+    throw new Error("Approval is not a plan approval.");
+  }
   if (approval.status !== "approved") throw new Error("Approval must be approved before preparing an execution.");
   if (query("SELECT id FROM executions WHERE plan_approval_id=?", [approvalId]).length) {
     throw new Error("This approval is already used by an execution.");
@@ -75,19 +79,20 @@ export async function captureExecution(execId: string) {
   const scope = JSON.parse(exec.scope_json) as { files: string[] };
   const result = await capture(exec.worktree_path, exec.base_commit, scope.files);
   const diffApprovalId = randomUUID();
-  run(`INSERT INTO approvals(id,task_id,plan_hash,scope_json,status,created_at) VALUES(?,?,?,?,?,?)`,
-    [diffApprovalId, exec.task_id, result.diffHash, JSON.stringify({ files: result.files, mode: "diff" }), "pending", now()]);
+  run(`INSERT INTO approvals(id,task_id,plan_hash,scope_json,status,created_at,kind) VALUES(?,?,?,?,?,?,?)`,
+    [diffApprovalId, exec.task_id, result.diffHash, JSON.stringify({ files: result.files, mode: "diff" }), "pending", now(), "diff"]);
   run(`UPDATE executions SET status='captured',tip_commit=?,diff_hash=?,diff_text=?,diff_approval_id=?,updated_at=? WHERE id=?`,
     [result.tip, result.diffHash, result.diff, diffApprovalId, now(), execId]);
   audit("execution.captured", { id: execId, tip: result.tip, diffHash: result.diffHash, files: result.files, diffApprovalId });
   return { diffApprovalId, diffHash: result.diffHash, files: result.files };
 }
 
-export async function applyExecution(execId: string) {
+export async function applyExecution(execId: string, confirmDiffHash?: string) {
   assertLevel("apply");
   const exec = getExecution(execId);
   if (exec.status !== "captured") throw new Error("Execution must be captured before applying.");
   if (!exec.diff_approval_id || !exec.tip_commit || !exec.diff_hash) throw new Error("Execution has no captured diff.");
+  if (confirmDiffHash !== exec.diff_hash) throw new Error("confirmDiffHash does not match the captured diff; merge is a separate explicit action.");
   const approval = query<any>("SELECT * FROM approvals WHERE id=?", [exec.diff_approval_id])[0];
   if (!approval) throw new Error("Diff approval not found.");
   if (approval.status !== "approved") throw new Error("Diff must be approved before applying.");
@@ -131,4 +136,30 @@ export async function expireStale() {
     }
   }
   return stale.length;
+}
+/** Validate an agent-supplied package and apply its file operations inside the execution's worktree only. */
+export async function submitPackage(execId: string, input: unknown) {
+  assertLevel("worktree", "apply");
+  const exec = getExecution(execId);
+  if (exec.status !== "prepared") throw new Error("Execution is not in 'prepared' state.");
+  if (new Date(exec.expires_at).getTime() < Date.now()) throw new Error("Execution has expired.");
+  if (!exec.worktree_path) throw new Error("Execution has no worktree (dry-run level).");
+  if ((exec as any).package_sha256) throw new Error("A package was already applied to this execution.");
+  const pkg = validateExecutionPackage(input, { maxOperations: config.executorMaxOperations, maxFileBytes: config.executorMaxFileBytes });
+  if (pkg.taskId !== exec.task_id || pkg.projectId !== exec.project_id || pkg.planApprovalId !== exec.plan_approval_id) {
+    throw new Error("Package does not match this execution (task, project or plan approval).");
+  }
+  if (pkg.baseCommit.toLowerCase() !== exec.base_commit.toLowerCase()) throw new Error("Package baseCommit does not match the execution.");
+  const scope = new Set((JSON.parse(exec.scope_json) as { files: string[] }).files.map(f => normalizeRelativePath(f).toLowerCase()));
+  for (const op of pkg.operations) {
+    if (!scope.has(op.path.toLowerCase())) throw new Error(`Path outside approved plan scope: ${op.path}`);
+  }
+  const hash = sha256(JSON.stringify(pkg));
+  // Claim the package slot first so concurrent submissions cannot both apply.
+  if (runCount("UPDATE executions SET package_sha256=? WHERE id=? AND package_sha256 IS NULL AND status='prepared'", [hash, execId]) !== 1) {
+    throw new Error("A package was already applied to this execution.");
+  }
+  await applyOperations(exec.worktree_path, pkg.operations);
+  audit("execution.package_applied", { id: execId, packageId: pkg.packageId, packageSha256: hash, files: pkg.operations.map(o => o.path), agent: pkg.requestedByAgent });
+  return { packageSha256: hash, applied: pkg.operations.length };
 }

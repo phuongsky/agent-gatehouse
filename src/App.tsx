@@ -161,16 +161,17 @@ export default function App() {
     if (!exec.diff_approval_id) return;
     setBusy(true);
     try {
-      await call(`/approvals/${exec.diff_approval_id}/decision`, { method: "POST", body: JSON.stringify({ approve }) });
+      await call(`/approvals/${exec.diff_approval_id}/decision`, { method: "POST", body: JSON.stringify({ approve, diffSha256: exec.diff_hash }) });
       setMessage(approve ? "Diff approved. Apply is only possible when the server runs with HACC_EXECUTOR=apply." : "Diff rejected.");
       await refresh();
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
   }
-  async function applyExec(id: string) {
+  async function applyExec(x: Execution) {
+    if (!x.diff_hash || !window.confirm(`Merge diff ${x.diff_hash.slice(0, 12)} into the project working tree?`)) return;
     setBusy(true);
     try {
-      await call(`/executions/${id}/apply`, { method: "POST" });
+      await call(`/executions/${x.id}/apply`, { method: "POST", body: JSON.stringify({ confirmDiffHash: x.diff_hash }) });
       setMessage("Approved diff applied to the project working tree.");
       await refresh();
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
@@ -256,7 +257,7 @@ export default function App() {
             <button className="ghost" onClick={()=>setSelectedExecId(x.id)}>View</button>
             {x.status !== "applied" && x.status !== "discarded" && <button className="ghost" disabled={busy} onClick={()=>void captureExec(x.id)}>Capture diff</button>}
             {x.status !== "applied" && x.status !== "discarded" && <button className="ghost" disabled={busy} onClick={()=>void discardExec(x.id)}>Discard</button>}
-            {x.status === "captured" && diffApproved && executorLevel === "apply" && <button className="primary" disabled={busy} onClick={()=>void applyExec(x.id)}>Apply approved diff</button>}
+            {x.status === "captured" && diffApproved && executorLevel === "apply" && <button className="primary" disabled={busy} onClick={()=>void applyExec(x)}>Apply approved diff</button>}
           </div>
         </article>)}
         {selectedExec && <article className="result">

@@ -2,6 +2,7 @@ node_modules/
 dist/
 .env
 data/
+superpowers/
 *.db
 *.db-shm
 *.db-wal

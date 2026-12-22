@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { config } from "./config.js";
 
@@ -21,4 +22,15 @@ export function assertSafeRelativePath(value: string) {
     throw new Error("Only safe relative paths are allowed.");
   }
   return value;
+}
+
+/** Reject if any existing component of `rel` under `root` is a symlink (prevents writes escaping a worktree). */
+export function assertNoSymlinkComponents(root: string, rel: string) {
+  let cur = path.resolve(root);
+  for (const part of rel.split(/[\\/]/).filter(Boolean)) {
+    cur = path.join(cur, part);
+    let st: fs.Stats;
+    try { st = fs.lstatSync(cur); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") return; throw e; }
+    if (st.isSymbolicLink()) throw new Error(`Symlink in path is not allowed: ${rel}`);
+  }
 }

@@ -12,6 +12,8 @@ export const config = {
   allowCli: process.env.HACC_ALLOW_CLI === "true",
   executorLevel: (["off", "dry-run", "worktree", "apply"].includes(process.env.HACC_EXECUTOR ?? "")
     ? process.env.HACC_EXECUTOR : "off") as "off" | "dry-run" | "worktree" | "apply",
+  executorMaxOperations: Number(process.env.HACC_EXECUTOR_MAX_OPERATIONS ?? 50),
+  executorMaxFileBytes: Number(process.env.HACC_EXECUTOR_MAX_FILE_BYTES ?? 500_000),
   maestroStateDir: process.env.HACC_MAESTRO_STATE_DIR ?? "",
   maestroAllowedRoots: list(process.env.HACC_ALLOWED_MAESTRO_ROOTS),
   openai: {

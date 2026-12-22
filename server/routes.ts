@@ -50,8 +50,8 @@ router.post("/tasks/:id/approval", (req, res) => {
   res.status(201).json(createApproval(req.params.id, body.plan, files));
 });
 router.post("/approvals/:id/decision", (req, res) => {
-  const body = z.object({ approve: z.boolean() }).parse(req.body);
-  try { res.json(decideApproval(req.params.id, body.approve)); }
+  const body = z.object({ approve: z.boolean(), diffSha256: z.string().optional() }).parse(req.body);
+  try { res.json(decideApproval(req.params.id, body.approve, body.diffSha256)); }
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 router.get("/approvals", (_req, res) => res.json(query("SELECT * FROM approvals ORDER BY created_at DESC")));

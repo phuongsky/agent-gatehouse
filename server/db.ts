@@ -16,13 +16,16 @@ export async function initDb() {
     fs.readFileSync(path.resolve("server/schema.sql"), "utf8"),
     fs.readFileSync(path.resolve("server/migrations/002-v0.2.sql"), "utf8"),
     /* v3 */ fs.readFileSync(path.resolve("server/migrations/003-v0.2.2.sql"), "utf8"),
+    /* v4 */ fs.readFileSync(path.resolve("server/migrations/004-v0.2.3.sql"), "utf8"),
   ];
   const current = Number(query<{ user_version: number }>("PRAGMA user_version")[0]?.user_version ?? 0);
   for (let v = current; v < migrations.length; v++) {
     db.run("BEGIN");
-    db.run(migrations[v]!);
-    db.run(`PRAGMA user_version = ${v + 1}`);
-    db.run("COMMIT");
+    try {
+      db.run(migrations[v]!);
+      db.run(`PRAGMA user_version = ${v + 1}`);
+      db.run("COMMIT");
+    } catch (e) { db.run("ROLLBACK"); throw e; }
   }
   persist();
 }
@@ -40,6 +43,14 @@ export function query<T = Record<string, unknown>>(sql: string, params: unknown[
 export function run(sql: string, params: unknown[] = []) {
   db.run(sql, params as never[]);
   persist();
+}
+
+/** Like run(), but returns the number of changed rows (used for compare-and-set transitions). */
+export function runCount(sql: string, params: unknown[] = []): number {
+  db.run(sql, params as never[]);
+  const n = db.getRowsModified();
+  persist();
+  return n;
 }
 
 export function persist() {

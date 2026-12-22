@@ -54,7 +54,7 @@ Then restart Antigravity and run **Agent Gatehouse: Open Dashboard** (or **Open 
 Set `HACC_MAESTRO_STATE_DIR` and `HACC_ALLOWED_MAESTRO_ROOTS` (semicolon-separated folders that may be read) to enable the read-only bridge; without both, it rejects everything. See [Maestro docs](docs/maestro.md#state-directory-bridge-022-infrastructure-only).
 
 ## Status
-This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. The controlled executor runs allowlisted commands behind approval; there is no streaming yet. See the [roadmap](docs/architecture.md#6-roadmap).
+This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. The controlled executor (off by default) edits files only inside a git worktree via a validated execution package and merges only a diff you approved by hash; it does not run tests or shell commands, and a worktree is not a process sandbox. There is no streaming yet. See the [roadmap](docs/architecture.md#6-roadmap).
 
 ## Docs
 - [Architecture & roadmap](docs/architecture.md)

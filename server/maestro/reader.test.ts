@@ -7,7 +7,7 @@ const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-maestro-state-"));
 const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-maestro-outside-"));
 process.env.HACC_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-maestro-data-"));
 process.env.HACC_MAESTRO_STATE_DIR = stateDir;
-process.env.HACC_ALLOWED_MAESTRO_ROOTS = [stateDir, outsideDir].join(";");
+process.env.HACC_ALLOWED_MAESTRO_ROOTS = stateDir;
 const { readActiveSession } = await import("./reader.js");
 
 describe("maestro reader guards", () => {

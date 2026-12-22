@@ -52,10 +52,13 @@ export function createApproval(taskId: string, plan: string, files: string[]) {
   return { id, planHash };
 }
 
-export function decideApproval(id: string, approve: boolean) {
+export function decideApproval(id: string, approve: boolean, diffSha256?: string) {
   const item = query<any>("SELECT * FROM approvals WHERE id=?", [id])[0];
   if (!item) throw new Error("Approval not found.");
   if (item.status !== "pending") throw new Error("Approval is no longer pending.");
+  if (approve && item.kind === "diff" && diffSha256 !== item.plan_hash) {
+    throw new Error("Approving a diff requires diffSha256 equal to the captured diff hash.");
+  }
   run("UPDATE approvals SET status=?,decided_at=? WHERE id=?", [approve ? "approved" : "rejected", now(), id]);
   audit(approve ? "approval.approved" : "approval.rejected", { id, planHash: item.plan_hash });
   return { id, status: approve ? "approved" : "rejected", note: "Approval records consent only. It does not execute code or grant filesystem access." };

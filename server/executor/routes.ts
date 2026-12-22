@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
 import { requireToken } from "../auth.js";
-import { createExecution, captureExecution, applyExecution, discardExecution } from "./executions.js";
+import { createExecution, captureExecution, applyExecution, discardExecution, submitPackage } from "./executions.js";
 
 export const executorRouter = Router();
 executorRouter.use(requireToken);
@@ -24,13 +24,18 @@ executorRouter.post("/", async (req, res) => {
   catch (e) { res.status(400).json({ error: errorOf(e) }); }
 });
 
+executorRouter.post("/:id/package", async (req, res) => {
+  try { res.json(await submitPackage(req.params.id!, req.body)); }
+  catch (e) { res.status(400).json({ error: errorOf(e) }); }
+});
+
 executorRouter.post("/:id/capture", async (req, res) => {
   try { res.json(await captureExecution(req.params.id!)); }
   catch (e) { res.status(400).json({ error: errorOf(e) }); }
 });
 
 executorRouter.post("/:id/apply", async (req, res) => {
-  try { res.json(await applyExecution(req.params.id!)); }
+  try { res.json(await applyExecution(req.params.id!, typeof req.body?.confirmDiffHash === "string" ? req.body.confirmDiffHash : undefined)); }
   catch (e) { res.status(400).json({ error: errorOf(e) }); }
 });
 

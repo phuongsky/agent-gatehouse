@@ -5,7 +5,7 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["POST", /^\/api\/(tasks|projects)$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/(run-agent|approval|link-maestro)$/],
   ["POST", /^\/api\/approvals\/[\w-]+\/decision$/],
-  ["POST", /^\/api\/executions(\/[\w-]+\/(capture|apply|discard))?$/],
+  ["POST", /^\/api\/executions(\/[\w-]+\/(package|capture|apply|discard))?$/],
 ];
 
 export function isAllowed(method: string, urlPath: string): boolean {
