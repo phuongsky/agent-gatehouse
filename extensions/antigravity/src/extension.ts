@@ -5,10 +5,13 @@ import * as http from "node:http";
 import { randomBytes } from "node:crypto";
 import { isAllowed } from "./allowlist";
 
-function readToken(): string {
+/** Token source: gatehouse.dataDir/api-token if configured, otherwise ask the local server (/api/session, loopback only). */
+async function getToken(apiBase: string): Promise<string> {
   const dir = vscode.workspace.getConfiguration("gatehouse").get<string>("dataDir") ?? "";
-  if (!dir) throw new Error("gatehouse.dataDir is not set — point it at the folder containing api-token.");
-  return fs.readFileSync(path.join(dir, "api-token"), "utf8").trim();
+  if (dir) return fs.readFileSync(path.join(dir, "api-token"), "utf8").trim();
+  const r = await httpRequest(apiBase, "GET", "/api/session", undefined, "");
+  if (r.status !== 200) throw new Error(`Cannot reach Agent Gatehouse at ${apiBase} (HTTP ${r.status}). Is 'npm run dev' running?`);
+  return (JSON.parse(r.text) as { token: string }).token;
 }
 
 function httpRequest(base: string, method: string, urlPath: string, body: string | undefined, token: string) {
@@ -70,7 +73,7 @@ function openPanel(ctx: vscode.ExtensionContext) {
       return void panel.webview.postMessage({ id: m.id, status: 403, body: JSON.stringify({ error: "Blocked by extension allowlist" }) });
     }
     try {
-      const r = await httpRequest(apiBase, m.method, m.path, m.body, readToken());
+      const r = await httpRequest(apiBase, m.method, m.path, m.body, await getToken(apiBase));
       panel.webview.postMessage({ id: m.id, status: r.status, body: r.text });
     } catch (e) {
       panel.webview.postMessage({ id: m.id, status: 502, body: JSON.stringify({ error: String(e) }) });

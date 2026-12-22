@@ -104,7 +104,9 @@ export default function App() {
   }, [selectedExecId, executions]);
 
   async function createTask(e: React.FormEvent) {
-    e.preventDefault(); setBusy(true);
+    e.preventDefault();
+    if (!title.trim() || request.trim().length < 5) { setMessage("Enter a task title and a requirement of at least 5 characters."); return; }
+    setBusy(true);
     try {
       const x = await call<{id:string}>("/tasks", { method: "POST", body: JSON.stringify({ title, request }) });
       setTitle(""); setRequest(""); setSelected(x.id); await refresh();
@@ -204,16 +206,15 @@ export default function App() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
-      <div className="nav active"><Activity size={17}/> Overview</div>
-      <div className="nav"><Bot size={17}/> Agent workspace</div>
-      <div className="nav"><FolderGit2 size={17}/> Projects</div>
-      <div className="nav"><ShieldCheck size={17}/> Approvals</div>
-      <div className="nav"><TerminalSquare size={17}/> Audit log</div>
+      {([["overview", "Overview", Activity], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck]] as const).map(([id, label, Icon]) =>
+        <button key={id} className="nav" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon size={17}/> {label}</button>)}
+      {executorLevel !== "off" && <button className="nav" onClick={() => document.getElementById("executor")?.scrollIntoView({ behavior: "smooth" })}><FolderGit2 size={17}/> Executor</button>}
+      {maestroOn && <button className="nav" onClick={() => document.getElementById("maestro")?.scrollIntoView({ behavior: "smooth" })}><TerminalSquare size={17}/> Maestro</button>}
       <div className="side-note"><LockKeyhole size={16}/><span><b>Controlled mode</b><small>Execution stays behind approvals.</small></span></div>
       <div className="version">MVP 0.2 · Local-first</div>
     </aside>
     <main className="main">
-      <header><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Gatehouse</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
+      <header id="overview"><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Gatehouse</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
       <div className="status-line"><span className="green-dot"/>{message}<span className="local-tag">127.0.0.1</span></div>
       <section className="stats">
         <div className="stat"><span>Registered agents</span><b>{agents.length.toString().padStart(2,"0")}</b><small>Role-based specialists</small></div>
@@ -227,22 +228,23 @@ export default function App() {
           <form onSubmit={createTask}>
             <label>Task title<input required value={title} onChange={e=>setTitle(e.target.value)} placeholder="e.g. Design employee shift scheduling"/></label>
             <label>Requirement<textarea required minLength={5} rows={5} value={request} onChange={e=>setRequest(e.target.value)} placeholder="Describe the goal, constraints and expected outcome…"/></label>
-            <button className="primary" disabled={busy || !title.trim() || request.trim().length<5}><Plus size={16}/> Create task</button>
+            <button className="primary" type="submit" disabled={busy}><Plus size={16}/> Create task</button>
           </form>
           <div className="task-list-head"><h3>Recent tasks</h3><span>{tasks.length} total</span></div>
           {tasks.length === 0 ? <div className="empty">No tasks yet. Create your first orchestration task.</div> : tasks.map(t=><button key={t.id} className={`task-row ${selected===t.id?"chosen":""}`} onClick={()=>setSelected(t.id)}><span><b>{t.title}</b><small>{new Date(t.created_at).toLocaleString()}</small></span><em>{t.status}</em></button>)}
         </section>
-        <section className="panel agents-panel">
+        <section className="panel agents-panel" id="agents">
           <div className="panel-head"><div><h2>Specialist agents</h2><p>Run agents independently against the selected task.</p></div></div>
-          {agents.map(a=><div className="agent-row" key={a.id}><div className="agent-avatar"><Bot size={18}/></div><div className="agent-info"><b>{a.name}</b><small>{a.description}</small><span>Preferred: {a.defaultProvider}</span></div><button className="run-btn" disabled={!selected || busy} onClick={()=>void runAgent(a)}>Run</button></div>)}
+          {!selected && <div className="notice"><CircleAlert size={17}/><span>Step 1: create a task on the left (or click one in "Recent tasks"). Run buttons unlock once a task is selected.</span></div>}
+          {agents.map(a=><div className="agent-row" key={a.id}><div className="agent-avatar"><Bot size={18}/></div><div className="agent-info"><b>{a.name}</b><small>{a.description}</small><span>Preferred: {a.defaultProvider}</span></div><button className="run-btn" disabled={!selected || busy} title={selected ? `Run ${a.name}` : "Create or select a task first"} onClick={()=>void runAgent(a)}>Run</button></div>)}
           <div className="notice"><CircleAlert size={17}/><span>Each agent receives only the task text in this MVP. Project file context is not automatically exposed.</span></div>
         </section>
       </div>
-      <section className="panel results">
+      <section className="panel results" id="results">
         <div className="panel-head"><div><h2>Agent results</h2><p>{selected ? "Outputs for the selected task" : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
         {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small></div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
       </section>
-      {executorLevel !== "off" && <section className="panel results">
+      {executorLevel !== "off" && <section className="panel results" id="executor">
         <div className="panel-head"><div><h2>Controlled executor</h2><p>Worktree-isolated executions. Nothing touches the project tree until an approved diff is applied.</p></div><span className="pill">{executorLevel}</span></div>
         <div className="exec-prepare">
           <select value={prepareApprovalId} onChange={e=>setPrepareApprovalId(e.target.value)}>
@@ -271,7 +273,7 @@ export default function App() {
           </> : <div className="empty">No diff captured yet. Run "Capture diff" after editing files in the worktree.</div>}
         </article>}
       </section>}
-      {maestroOn && <section className="panel results">
+      {maestroOn && <section className="panel results" id="maestro">
         <div className="panel-head"><div><h2>Maestro sessions</h2><p>Read-only snapshots of the Maestro state directory. Parsed status arrives in a later release.</p></div><span className="pill">read-only</span></div>
         {!maestroSessions.length ? <div className="empty">No Maestro snapshots yet.</div> : maestroSessions.map(s =>
           <article className="result" key={s.session_ref}>
