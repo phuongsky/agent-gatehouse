@@ -77,6 +77,17 @@ Run `npm run typecheck && npm test && npm run build` before opening a PR.
 ## License
 MIT. Third-party tools and dependencies keep their own licenses.
 
+## Updating
+
+You never need to clone again. From your existing clone:
+
+```bash
+# stop `npm run dev` first (Ctrl+C), then:
+npm run update      # git pull --ff-only, npm install, build, rebuild the .vsix
+```
+
+Then restart `npm run dev`. If the IDE extension changed, reinstall the printed `.vsix` (**Extensions: Install from VSIX…**) and run **Developer: Reload Window**. Tagged releases (`v*`) also publish a ready-made `.vsix` on the [Releases page](https://github.com/phuongsky/agent-gatehouse/releases), so you can skip building.
+
 ## Troubleshooting (Windows)
 
 | Symptom | Cause / fix |

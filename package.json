@@ -43,7 +43,8 @@
     "copy-media": "node scripts/copy-media.mjs",
     "package:ext": "node scripts/doctor.mjs --deps && npm run build && npm install --prefix extensions/antigravity && npm run build:ext && node scripts/copy-media.mjs && npm run package --prefix extensions/antigravity",
     "doctor": "node scripts/doctor.mjs",
-    "setup": "node scripts/doctor.mjs && npm install && npm run build"
+    "setup": "node scripts/doctor.mjs && npm install && npm run build",
+    "update": "node scripts/update.mjs"
   },
   "dependencies": {
     "cors": "^2.8.5",

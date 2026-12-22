@@ -1,0 +1,122 @@
+From 8ab90874bf410b872eb6b3ac3aa3fbe457531890 Mon Sep 17 00:00:00 2001
+From: hacc <h@h>
+Date: Tue, 22 Dec 2026 11:14:52 +0700
+Subject: [PATCH] feat: npm run update + release workflow publishing the vsix
+
+---
+ .github/workflows/release.yml | 20 +++++++++++++++++++
+ README.md                     | 11 +++++++++++
+ package.json                  |  3 ++-
+ scripts/update.mjs            | 37 +++++++++++++++++++++++++++++++++++
+ 4 files changed, 70 insertions(+), 1 deletion(-)
+ create mode 100644 .github/workflows/release.yml
+ create mode 100644 scripts/update.mjs
+
+diff --git a/.github/workflows/release.yml b/.github/workflows/release.yml
+new file mode 100644
+index 0000000..14b2703
+--- /dev/null
++++ b/.github/workflows/release.yml
+@@ -0,0 +1,20 @@
++name: release
++on:
++  push:
++    tags: ["v*"]
++permissions:
++  contents: write
++jobs:
++  vsix:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++      - uses: actions/setup-node@v4
++        with: { node-version: 22, cache: npm }
++      - run: npm ci
++      - run: npm test
++      - run: npm run package:ext
++      - uses: softprops/action-gh-release@v2
++        with:
++          files: extensions/antigravity/*.vsix
++          generate_release_notes: true
+diff --git a/README.md b/README.md
+index 4a5b5fa..52af277 100644
+--- a/README.md
++++ b/README.md
+@@ -77,6 +77,17 @@ Run `npm run typecheck && npm test && npm run build` before opening a PR.
+ ## License
+ MIT. Third-party tools and dependencies keep their own licenses.
+ 
++## Updating
++
++You never need to clone again. From your existing clone:
++
++```bash
++# stop `npm run dev` first (Ctrl+C), then:
++npm run update      # git pull --ff-only, npm install, build, rebuild the .vsix
++```
++
++Then restart `npm run dev`. If the IDE extension changed, reinstall the printed `.vsix` (**Extensions: Install from VSIX…**) and run **Developer: Reload Window**. Tagged releases (`v*`) also publish a ready-made `.vsix` on the [Releases page](https://github.com/phuongsky/agent-gatehouse/releases), so you can skip building.
++
+ ## Troubleshooting (Windows)
+ 
+ | Symptom | Cause / fix |
+diff --git a/package.json b/package.json
+index 283a991..41cb14e 100644
+--- a/package.json
++++ b/package.json
+@@ -43,7 +43,8 @@
+     "copy-media": "node scripts/copy-media.mjs",
+     "package:ext": "node scripts/doctor.mjs --deps && npm run build && npm install --prefix extensions/antigravity && npm run build:ext && node scripts/copy-media.mjs && npm run package --prefix extensions/antigravity",
+     "doctor": "node scripts/doctor.mjs",
+-    "setup": "node scripts/doctor.mjs && npm install && npm run build"
++    "setup": "node scripts/doctor.mjs && npm install && npm run build",
++    "update": "node scripts/update.mjs"
+   },
+   "dependencies": {
+     "cors": "^2.8.5",
+diff --git a/scripts/update.mjs b/scripts/update.mjs
+new file mode 100644
+index 0000000..9bf4a1b
+--- /dev/null
++++ b/scripts/update.mjs
+@@ -0,0 +1,37 @@
++// One-command update: pull latest code, reinstall deps, rebuild, repackage the IDE extension.
++// Usage: npm run update
++import fs from "node:fs";
++import path from "node:path";
++import { spawnSync } from "node:child_process";
++
++const isWin = process.platform === "win32";
++// Fixed commands only (no user input), so running through the shell is safe and needed for npm.cmd on Windows.
++const sh = (cmd, opts = {}) => spawnSync(cmd, { stdio: "inherit", shell: true, ...opts });
++const out = cmd => spawnSync(cmd, { encoding: "utf8", shell: true }).stdout?.trim() ?? "";
++const step = (n, t) => console.log(`\n[${n}] ${t}`);
++const fail = msg => { console.error(`\nUpdate stopped: ${msg}`); process.exit(1); };
++
++if (!fs.existsSync(".git")) fail("this folder is not a git clone. Clone https://github.com/phuongsky/agent-gatehouse once, then run 'npm run update' inside it.");
++
++step(1, "Checking for local changes");
++if (out("git status --porcelain")) fail("you have uncommitted changes. Commit or stash them first (git stash), then retry.");
++
++step(2, "Pulling the latest code");
++const before = out("git rev-parse HEAD");
++if (sh("git pull --ff-only").status !== 0) fail("git pull failed (local commits diverge from origin?). Resolve with git, then retry.");
++const after = out("git rev-parse HEAD");
++console.log(before === after ? "Already up to date." : `Updated ${before.slice(0, 7)} -> ${after.slice(0, 7)}`);
++
++step(3, "Pre-flight checks");
++if (sh("node scripts/doctor.mjs").status !== 0) fail("fix the problems above (stop 'npm run dev' first), then run 'npm run update' again.");
++
++step(4, "Installing dependencies, building, packaging the extension");
++if (sh("npm run package:ext").status !== 0) fail("build failed, see the messages above.");
++
++const dir = path.join("extensions", "antigravity");
++const version = JSON.parse(fs.readFileSync(path.join(dir, "package.json"), "utf8")).version;
++const vsix = path.resolve(dir, `agent-gatehouse-${version}.vsix`);
++console.log(`\nDone. Extension package: ${vsix}`);
++console.log("Next:");
++console.log("  1. Restart 'npm run dev' (Ctrl+C, then npm run dev).");
++console.log("  2. In Antigravity: Ctrl+Shift+P -> Extensions: Install from VSIX... -> pick the file above, then Developer: Reload Window.");
+-- 
+2.43.0
+
