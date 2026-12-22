@@ -2,6 +2,8 @@ import { randomUUID, createHash } from "node:crypto";
 import { run, query } from "./db.js";
 import { getProvider } from "./providers/index.js";
 import { agents, systemPrompt } from "./agents/definitions.js";
+import { buildProjectContext } from "./project-context.js";
+import { assertProjectAllowed } from "./security.js";
 
 const now = () => new Date().toISOString();
 const audit = (type: string, details: unknown) =>
@@ -16,7 +18,9 @@ export function createTask(title: string, request: string, projectId?: string) {
   return id;
 }
 
-export async function runAgent(taskId: string, agentId: string, providerId: string) {
+export interface RunOptions { includeContext?: boolean; files?: string[] }
+
+export async function runAgent(taskId: string, agentId: string, providerId: string, opts: RunOptions = {}) {
   const task = query<any>("SELECT * FROM tasks WHERE id=?", [taskId])[0];
   if (!task) throw new Error("Task not found.");
   const role = agents.find(a => a.id === agentId);
@@ -24,16 +28,26 @@ export async function runAgent(taskId: string, agentId: string, providerId: stri
   const provider = getProvider(providerId);
   if (!provider.available()) throw new Error(`Provider ${providerId} is not available/configured.`);
   const id = randomUUID();
-  const input = task.request;
+  let input: string = task.request;
+  let context: { included: string[]; skipped: Array<{ path: string; reason: string }>; treeEntries: number } | undefined;
+  if (opts.includeContext) {
+    if (!task.project_id) throw new Error("This task has no project. Create the task with a project selected to include project context.");
+    const project = query<any>("SELECT * FROM projects WHERE id=?", [task.project_id])[0];
+    if (!project) throw new Error("Project not found.");
+    assertProjectAllowed(project.root_path);
+    const built = buildProjectContext(project.root_path, opts.files ?? []);
+    input = `${task.request}\n\n${built.text}`;
+    context = { included: built.included, skipped: built.skipped, treeEntries: built.treeEntries };
+  }
   run("INSERT INTO agent_runs(id,task_id,agent_id,provider_id,status,input,started_at) VALUES(?,?,?,?,?,?,?)",
     [id, taskId, agentId, providerId, "running", input, now()]);
   run("UPDATE tasks SET status='running',updated_at=? WHERE id=?", [now(), taskId]);
-  audit("agent.started", { id, taskId, agentId, providerId });
+  audit("agent.started", { id, taskId, agentId, providerId, context });
   try {
     const result = await provider.run({ system: systemPrompt(agentId), prompt: input, maxTokens: 4096 });
     run("UPDATE agent_runs SET status='completed',output=?,finished_at=? WHERE id=?", [result.text, now(), id]);
     audit("agent.completed", { id, provider: result.provider, model: result.model });
-    return { id, ...result, agentId };
+    return { id, ...result, agentId, context };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     run("UPDATE agent_runs SET status='failed',error=?,finished_at=? WHERE id=?", [message, now(), id]);

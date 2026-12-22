@@ -39,7 +39,7 @@ With no API keys configured the `mock` provider is used, so you can try the full
 
 Never commit `.env`. CLI execution is opt-in and gives the child process its own filesystem/network access; see [security](docs/security.md).
 
-## Antigravity webview panel (optional, 0.2.1)
+## Antigravity webview panel (optional)
 
 Open the dashboard inside the Antigravity IDE as a webview panel:
 
@@ -47,13 +47,13 @@ The `.vsix` is not committed (it is a build artifact), so build it first:
 
 ```bash
 npm install
-npm run package:ext      # builds server + dashboard + extension, writes extensions/antigravity/agent-gatehouse-0.2.1.vsix
+npm run package:ext      # builds server + dashboard + extension, writes extensions/antigravity/agent-gatehouse-<version>.vsix
 ```
 
 Install it with either method:
 
 - **From the UI (works everywhere):** in Antigravity press `Ctrl+Shift+P` → **Extensions: Install from VSIX…** → pick the file.
-- **From a terminal:** `antigravity --install-extension extensions/antigravity/agent-gatehouse-0.2.1.vsix` (the IDE's shell command must be on your PATH). Do not use `agy`: that is the Antigravity agent CLI and has no `--install-extension`.
+- **From a terminal:** `antigravity --install-extension extensions/antigravity/agent-gatehouse-<version>.vsix` (the IDE's shell command must be on your PATH). Do not use `agy`: that is the Antigravity agent CLI and has no `--install-extension`.
 
 Then restart Antigravity and run **Agent Gatehouse: Open Dashboard** (or **Open in Browser** as fallback). If the server stores its token outside the project directory, set the `gatehouse.dataDir` setting so the extension can read `api-token`. The extension proxies requests through an allowlist of API endpoints; anything else gets a 403.
 
@@ -76,6 +76,10 @@ Run `npm run typecheck && npm test && npm run build` before opening a PR.
 
 ## License
 MIT. Third-party tools and dependencies keep their own licenses.
+
+### Live vs bundled dashboard
+
+By default (`gatehouse.mode = live`) the panel embeds the dashboard served by your running backend (`http://127.0.0.1:4317` after `npm run build`, otherwise the Vite dev server on `:5173`), so after `git pull` + restart the IDE shows the new UI **without reinstalling the extension**. If the backend is not running the panel says so and offers Retry. Set `gatehouse.mode = bundled` to use the copy packaged inside the `.vsix` instead. Reinstall the `.vsix` only when the extension itself changes.
 
 ## Updating
 

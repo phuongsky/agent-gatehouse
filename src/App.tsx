@@ -68,6 +68,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
+  const [useContext, setUseContext] = useState(false);
+  const [ctxFiles, setCtxFiles] = useState("");
   const [projName, setProjName] = useState("");
   const [projPath, setProjPath] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -138,8 +140,10 @@ export default function App() {
     if (!provider) { setMessage("No provider configured. Demo provider should always be available."); return; }
     setBusy(true);
     try {
-      await call(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id }) });
-      setMessage(`${agent.name} completed using ${provider.id}`);
+      const files = ctxFiles.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
+      const r = await call<{ context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: useContext, files }) });
+      const c = r.context;
+      setMessage(`${agent.name} completed using ${provider.id}` + (c ? ` · sent ${c.included.length} file(s): ${c.included.join(", ") || "none"}` + (c.skipped.length ? ` · skipped: ${c.skipped.map(x => `${x.path} (${x.reason})`).join(", ")}` : "") : " · task text only"));
       setRuns(await call<Run[]>(`/tasks/${selected}/runs`));
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -265,8 +269,16 @@ export default function App() {
         <section className="panel agents-panel" id="agents">
           <div className="panel-head"><div><h2>Specialist agents</h2><p>Run agents independently against the selected task.</p></div></div>
           {!selected && <div className="notice"><CircleAlert size={17}/><span>Step 1: create a task on the left (or click one in "Recent tasks"). Run buttons unlock once a task is selected.</span></div>}
+          <div className="ctx-box">
+            <label className="ctx-check"><input type="checkbox" checked={useContext} disabled={!selectedTask?.project_id} onChange={e=>setUseContext(e.target.checked)}/> Send project context to the agent (file tree + README/package.json{selectedTask?.project_id ? ` of "${projectName(selectedTask.project_id)}"` : ""})</label>
+            {!selectedTask?.project_id && <small>Select a task that was created with a project to enable this.</small>}
+            {useContext && <>
+              <textarea rows={3} value={ctxFiles} onChange={e=>setCtxFiles(e.target.value)} placeholder={"Optional: extra files, one relative path per line\nsrc/auth/login.ts"}/>
+              <small>Read-only, max 20 files / 120 KB. Secrets (.env, keys), node_modules and symlinks are never sent. With a real provider (Anthropic/OpenAI/CLI) this content leaves your machine; the demo provider stays local.</small>
+            </>}
+          </div>
           {agents.map(a=><div className="agent-row" key={a.id}><div className="agent-avatar"><Bot size={18}/></div><div className="agent-info"><b>{a.name}</b><small>{a.description}</small><span>Preferred: {a.defaultProvider}</span></div><button className="run-btn" disabled={!selected || busy} title={selected ? `Run ${a.name}` : "Create or select a task first"} onClick={()=>void runAgent(a)}>Run</button></div>)}
-          <div className="notice"><CircleAlert size={17}/><span>Each agent receives only the task text in this MVP. Project file context is not automatically exposed.</span></div>
+          <div className="notice"><CircleAlert size={17}/><span>By default an agent receives only the task text. Tick "Send project context" above to include a read-only snapshot of the project.</span></div>
         </section>
       </div>
       <section className="panel results" id="results">

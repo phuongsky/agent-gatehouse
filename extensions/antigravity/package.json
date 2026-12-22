@@ -2,7 +2,7 @@
   "name": "agent-gatehouse",
   "displayName": "Agent Gatehouse",
   "publisher": "phuongsky",
-  "version": "0.2.1",
+  "version": "0.2.8",
   "engines": {
     "vscode": "^1.90.0"
   },
@@ -35,6 +35,20 @@
           "type": "string",
           "default": "",
           "description": "Folder containing api-token"
+        },
+        "gatehouse.mode": {
+          "type": "string",
+          "enum": [
+            "live",
+            "bundled"
+          ],
+          "default": "live",
+          "description": "live: embed the dashboard from the running server (always current). bundled: use the copy packaged inside this extension."
+        },
+        "gatehouse.dashboardUrl": {
+          "type": "string",
+          "default": "",
+          "description": "Optional loopback URL of the dashboard. Empty = auto-detect (API server, then http://127.0.0.1:5173)."
         }
       }
     }

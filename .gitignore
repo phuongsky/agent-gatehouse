@@ -12,3 +12,5 @@ extensions/antigravity/media/
 extensions/antigravity/out/
 extensions/antigravity/node_modules/
 *.vsix
+
+*.patch
