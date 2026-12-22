@@ -6,6 +6,7 @@ import { config } from "./config.js";
 import { initDb } from "./db.js";
 import { router } from "./routes.js";
 import { getToken, requireToken, writeTokenFile } from "./auth.js";
+import { isCrossSiteRequest } from "./security.js";
 
 await initDb();
 writeTokenFile();
@@ -19,6 +20,11 @@ const allowedHosts = new Set([
 ]);
 app.use((req, res, next) => {
   if (!allowedHosts.has(req.headers.host ?? "")) return res.status(403).json({ error: "Bad host" });
+  next();
+});
+
+app.use("/api", (req, res, next) => {
+  if (isCrossSiteRequest(req.headers)) return res.status(403).json({ error: "Cross-site requests are not allowed." });
   next();
 });
 

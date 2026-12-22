@@ -81,6 +81,10 @@ MIT. Third-party tools and dependencies keep their own licenses.
 
 By default (`gatehouse.mode = live`) the panel embeds the dashboard served by your running backend (`http://127.0.0.1:4317` after `npm run build`, otherwise the Vite dev server on `:5173`), so after `git pull` + restart the IDE shows the new UI **without reinstalling the extension**. If the backend is not running the panel says so and offers Retry. Set `gatehouse.mode = bundled` to use the copy packaged inside the `.vsix` instead. Reinstall the `.vsix` only when the extension itself changes.
 
+## Adding a project
+
+In the dashboard click **Projects → Add project — choose a folder…**. A native folder dialog opens on your computer; the chosen folder is registered, allowed for agents, and saved to `HACC_ALLOWED_PROJECT_ROOTS` in `.env` automatically (no restart, no manual editing). Drive roots and your whole home folder are refused. The dialog uses PowerShell on Windows, `osascript` on macOS and `zenity`/`kdialog` on Linux, and is only offered when HACC listens on localhost.
+
 ## Updating
 
 You never need to clone again. From your existing clone:

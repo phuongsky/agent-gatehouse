@@ -18,3 +18,11 @@ describe("path safety helpers", () => {
     expect(assertSafeRelativePath("src/App.tsx")).toBe("src/App.tsx");
   });
 });
+
+import { isCrossSiteRequest } from "./security.js";
+describe("cross-site guard", () => {
+  it("flags only cross-site fetches", () => {
+    expect(isCrossSiteRequest({ "sec-fetch-site": "cross-site" })).toBe(true);
+    for (const v of ["same-origin", "same-site", "none", undefined]) expect(isCrossSiteRequest({ "sec-fetch-site": v })).toBe(false);
+  });
+});

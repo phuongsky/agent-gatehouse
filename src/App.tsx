@@ -70,8 +70,6 @@ export default function App() {
   const [projectId, setProjectId] = useState("");
   const [useContext, setUseContext] = useState(false);
   const [ctxFiles, setCtxFiles] = useState("");
-  const [projName, setProjName] = useState("");
-  const [projPath, setProjPath] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [executorLevel, setExecutorLevel] = useState<string>("off");
@@ -120,13 +118,13 @@ export default function App() {
       setTitle(""); setRequest(""); setSelected(x.id); await refresh();
     } catch (e) { setMessage(String(e)); } finally { setBusy(false); }
   }
-  async function addProject(e: React.FormEvent) {
-    e.preventDefault();
-    if (!projName.trim() || !projPath.trim()) { setMessage("Enter a project name and its folder path."); return; }
-    setBusy(true);
+  async function addProject() {
+    setBusy(true); setMessage("A folder dialog is open on your computer. Choose your project folder…");
     try {
-      const x = await call<{ id: string }>("/projects", { method: "POST", body: JSON.stringify({ name: projName.trim(), rootPath: projPath.trim() }) });
-      setProjName(""); setProjPath(""); setProjectId(x.id); setMessage("Project registered.");
+      const x = await call<{ cancelled?: boolean; id?: string; name?: string; savedToEnv?: boolean; alreadyRegistered?: boolean }>("/projects/pick", { method: "POST", body: "{}" });
+      if (x.cancelled) { setMessage("No folder chosen."); return; }
+      if (x.id) setProjectId(x.id);
+      setMessage(x.alreadyRegistered ? `"${x.name}" is already registered.` : `Project "${x.name}" added.` + (x.savedToEnv === false ? " Note: could not update .env; it will be forgotten after a restart." : ""));
       await refresh();
     } catch (err) { setMessage(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
   }
@@ -246,13 +244,9 @@ export default function App() {
         <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
       </section>
       <section className="panel" id="projects">
-        <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Register the folder first; it must be inside HACC_ALLOWED_PROJECT_ROOTS.</p></div><span className="pill">{projects.length} registered</span></div>
+        <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Click "Add project" and pick the folder in the dialog; no configuration needed.</p></div><span className="pill">{projects.length} registered</span></div>
         {projects.map(p => <div className="task-row" key={p.id}><span><b>{p.name}</b><small>{p.root_path}</small></span></div>)}
-        <form onSubmit={addProject} className="inline-form">
-          <input value={projName} onChange={e=>setProjName(e.target.value)} placeholder="Project name"/>
-          <input value={projPath} onChange={e=>setProjPath(e.target.value)} placeholder="Folder path, e.g. E:\Project\my-app"/>
-          <button className="ghost" type="submit" disabled={busy}><Plus size={15}/> Add project</button>
-        </form>
+        <button className="ghost" type="button" disabled={busy} onClick={() => void addProject()}><FolderGit2 size={15}/> Add project — choose a folder…</button>
       </section>
       <div className="content-grid">
         <section className="panel task-panel">

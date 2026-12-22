@@ -2,7 +2,7 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["GET", /^\/api\/(health|agents|providers|projects|tasks|approvals|audit|executions|maestro(\/(sessions.*)?)?)$/],
   ["GET", /^\/api\/tasks\/[\w-]+\/runs$/],
   ["GET", /^\/api\/executions\/[\w-]+$/],
-  ["POST", /^\/api\/(tasks|projects)$/],
+  ["POST", /^\/api\/(tasks|projects|projects\/pick)$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/(run-agent|approval|link-maestro)$/],
   ["POST", /^\/api\/approvals\/[\w-]+\/decision$/],
   ["POST", /^\/api\/executions(\/[\w-]+\/(package|capture|apply|discard))?$/],

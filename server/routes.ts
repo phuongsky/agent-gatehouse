@@ -8,6 +8,8 @@ import { providers } from "./providers/index.js";
 import { agents } from "./agents/definitions.js";
 import { createTask, runAgent, createApproval, decideApproval } from "./orchestrator.js";
 import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
+import { pickFolder } from "./folder-picker.js";
+import { addPickedProject } from "./project-registry.js";
 
 export const router = Router();
 const stamp = () => new Date().toISOString();
@@ -30,6 +32,17 @@ router.post("/projects", (req, res) => {
   run("INSERT INTO projects(id,name,root_path,default_branch,created_at,updated_at) VALUES(?,?,?,?,?,?)",
     [id, body.name, path.resolve(body.rootPath), body.defaultBranch ?? null, stamp(), stamp()]);
   res.status(201).json({ id });
+});
+
+// The native folder dialog opens on the machine running HACC, so only offer it when the server is local.
+router.post("/projects/pick", async (_req, res) => {
+  if (!["127.0.0.1", "localhost", "::1"].includes(config.host)) return res.status(403).json({ error: "Folder dialog is only available when HACC listens on localhost." });
+  try {
+    const picked = await pickFolder();
+    if (!picked) return res.json({ cancelled: true });
+    const added = addPickedProject(picked);
+    res.status(added.alreadyRegistered ? 200 : 201).json(added);
+  } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 
 router.get("/tasks", (_req, res) => res.json(query("SELECT * FROM tasks ORDER BY created_at DESC")));

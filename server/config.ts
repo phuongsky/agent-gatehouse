@@ -1,8 +1,9 @@
 import "dotenv/config";
 import path from "node:path";
 
+// ';'-separated; tolerates surrounding spaces and quotes (e.g. HACC_ALLOWED_PROJECT_ROOTS= "E:\My Projects").
 const list = (value?: string) => (value ?? "")
-  .split(";").map(x => x.trim()).filter(Boolean).map(x => path.resolve(x));
+  .split(";").map(x => x.trim().replace(/^(["'])(.*)\1$/, "$2").trim()).filter(Boolean).map(x => path.resolve(x));
 
 export const config = {
   host: process.env.HACC_HOST ?? "127.0.0.1",
