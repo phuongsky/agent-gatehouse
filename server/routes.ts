@@ -10,6 +10,7 @@ import { previewContext, createTask, runAgent, createApproval, decideApproval } 
 import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
 import { pickFolder } from "./folder-picker.js";
 import { addPickedProject } from "./project-registry.js";
+import { chatHubEnabled, chatRoots, listSessions, getSession, buildBundle } from "./chat-hub/index.js";
 
 export const router = Router();
 const stamp = () => new Date().toISOString();
@@ -91,3 +92,19 @@ router.get("/audit", (_req, res) => res.json(query("SELECT * FROM audit_events O
  * Approved plans are records only. A future executor must revalidate hash, paths,
  * project root, command allowlist and approval freshness before each operation.
  */
+
+// Chat hub: read-only view of other agents' local transcripts. Off until HACC_CHAT_HUB=on.
+const needHub = (_req: any, res: any, next: any) => chatHubEnabled() ? next() : res.status(403).json({ error: "Chat hub is off. Set HACC_CHAT_HUB=on in .env and restart HACC.", enabled: false });
+router.get("/chats/status", (_req, res) => res.json({ enabled: chatHubEnabled(), roots: chatHubEnabled() ? chatRoots() : [] }));
+router.get("/chats/sessions", needHub, (req, res) => {
+  const q = z.object({ q: z.string().max(200).optional(), source: z.string().max(30).optional(), cwd: z.string().max(500).optional() }).parse(req.query);
+  res.json(listSessions(q));
+});
+router.get("/chats/sessions/:id", needHub, (req, res) => {
+  try { res.json(getSession(req.params.id, { tools: req.query.tools === "1" })); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.post("/chats/bundle", needHub, (req, res) => {
+  const b = z.object({ sessions: z.array(z.string()).min(1).max(10), assistantOnly: z.boolean().optional(), lastN: z.number().int().min(1).max(500).optional(), maxChars: z.number().int().optional() }).parse(req.body);
+  try { res.json(buildBundle(b.sessions, b)); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});

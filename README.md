@@ -115,3 +115,14 @@ Then restart `npm run dev`. If the IDE extension changed, reinstall the printed 
 | `EPERM ... unlink ...esbuild.exe` during `npm ci` / `npm install` | A running `npm run dev` (or an editor/antivirus) holds `esbuild.exe`. Press Ctrl+C in the dev terminal, run `taskkill /F /IM esbuild.exe`, then retry. Use `npm install` rather than `npm ci` for local setup (`npm ci` deletes `node_modules` first). |
 | `'tsc' is not recognized` | Dependencies are missing or half-deleted after a failed install. Delete `node_modules`, run `npm install`, then `npm run doctor`. |
 | `agy: flags provided but not defined: -install-extension` | `agy` is the agent CLI. Install the `.vsix` from the IDE (`Ctrl+Shift+P` -> Extensions: Install from VSIX…). |
+
+## Chat hub (read other agents' conversations)
+
+Gather saved conversations from Claude Code, Codex, Cline, Roo Code, Kilo Code and Antigravity into one list, pick some, and copy them as a single markdown block to paste into another agent.
+
+- **Off by default.** Add `HACC_CHAT_HUB=on` to `.env` and restart. Transcripts are plaintext and may contain secrets.
+- **Read-only.** HACC only reads these folders: `~/.claude/projects`, `~/.codex/sessions`, `<editor>/User/globalStorage/{saoudrizwan.claude-dev,rooveterinaryinc.roo-cline,kilocode.kilo-code}/tasks` (VS Code, Cursor, VSCodium, Windsurf, Antigravity), `~/.gemini/antigravity*/brain`.
+- **Redaction.** API keys, tokens, private keys and `password=`-style values are masked before anything is shown or copied. This is pattern-based, so review the block before pasting it anywhere.
+- **Antigravity:** only its markdown plans/tasks/walkthroughs are read; the raw chat is binary protobuf with no public format.
+- Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so old chats may already be gone.
+- Formats are not formally specified and can change between versions; unreadable files are skipped.

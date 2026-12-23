@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
+import { ChatHub } from "./ChatHub";
+import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
 
 const API = "http://127.0.0.1:4317/api";
 type Agent = { id: string; name: string; description: string; defaultProvider: string };
@@ -253,7 +254,7 @@ export default function App() {
   return <div className="shell">
     <aside className="sidebar">
       <div className="brand"><div className="brand-icon"><Command size={21}/></div><div><b>Agent Gatehouse</b><small>Local agent orchestrator</small></div></div>
-      {([["overview", "Overview", Activity], ["projects", "Projects", FolderGit2], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck]] as const).map(([id, label, Icon]) =>
+      {([["overview", "Overview", Activity], ["projects", "Projects", FolderGit2], ["agents", "Specialist agents", Bot], ["results", "Results & approval", ShieldCheck], ["chats", "Chat hub", MessagesSquare]] as const).map(([id, label, Icon]) =>
         <button key={id} className="nav" onClick={() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })}><Icon size={17}/> {label}</button>)}
       {executorLevel !== "off" && <button className="nav" onClick={() => document.getElementById("executor")?.scrollIntoView({ behavior: "smooth" })}><FolderGit2 size={17}/> Executor</button>}
       {maestroOn && <button className="nav" onClick={() => document.getElementById("maestro")?.scrollIntoView({ behavior: "smooth" })}><TerminalSquare size={17}/> Maestro</button>}
@@ -320,6 +321,7 @@ export default function App() {
           <div className="notice"><CircleAlert size={17}/><span>By default an agent receives only the task text. Tick "Send project context" above to include a read-only snapshot of the project.</span></div>
         </section>
       </div>
+      <ChatHub call={call}/>
       <section className="panel results" id="results">
         <div className="panel-head"><div><h2>Agent results</h2><p>{selectedTask ? `Task: ${selectedTask.title} · Project: ${projectName(selectedTask.project_id)}` : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
         {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small></div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
