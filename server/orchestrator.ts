@@ -18,7 +18,7 @@ export function createTask(title: string, request: string, projectId?: string) {
   return id;
 }
 
-export interface RunOptions { includeContext?: boolean; files?: string[] }
+export interface RunOptions { includeContext?: boolean; files?: string[]; autoPick?: boolean }
 
 export async function runAgent(taskId: string, agentId: string, providerId: string, opts: RunOptions = {}) {
   const task = query<any>("SELECT * FROM tasks WHERE id=?", [taskId])[0];
@@ -29,15 +29,15 @@ export async function runAgent(taskId: string, agentId: string, providerId: stri
   if (!provider.available()) throw new Error(`Provider ${providerId} is not available/configured.`);
   const id = randomUUID();
   let input: string = task.request;
-  let context: { included: string[]; skipped: Array<{ path: string; reason: string }>; treeEntries: number } | undefined;
+  let context: { included: string[]; skipped: Array<{ path: string; reason: string }>; treeEntries: number; autoPicked: string[] } | undefined;
   if (opts.includeContext) {
     if (!task.project_id) throw new Error("This task has no project. Create the task with a project selected to include project context.");
     const project = query<any>("SELECT * FROM projects WHERE id=?", [task.project_id])[0];
     if (!project) throw new Error("Project not found.");
     assertProjectAllowed(project.root_path);
-    const built = buildProjectContext(project.root_path, opts.files ?? []);
+    const built = buildProjectContext(project.root_path, opts.files ?? [], { request: `${task.title}\n${task.request}`, autoPick: opts.autoPick ?? true });
     input = `${task.request}\n\n${built.text}`;
-    context = { included: built.included, skipped: built.skipped, treeEntries: built.treeEntries };
+    context = { included: built.included, skipped: built.skipped, treeEntries: built.treeEntries, autoPicked: built.autoPicked };
   }
   run("INSERT INTO agent_runs(id,task_id,agent_id,provider_id,status,input,started_at) VALUES(?,?,?,?,?,?,?)",
     [id, taskId, agentId, providerId, "running", input, now()]);

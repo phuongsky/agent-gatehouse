@@ -69,6 +69,7 @@ export default function App() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
   const [useContext, setUseContext] = useState(false);
+  const [autoPick, setAutoPick] = useState(true);
   const [ctxFiles, setCtxFiles] = useState("");
   const [projPathInput, setProjPathInput] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -153,7 +154,7 @@ export default function App() {
     setBusy(true);
     try {
       const files = ctxFiles.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
-      const r = await call<{ context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: useContext, files }) });
+      const r = await call<{ context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: useContext, autoPick, files }) });
       const c = r.context;
       setMessage(`${agent.name} completed using ${provider.id}` + (c ? ` · sent ${c.included.length} file(s): ${c.included.join(", ") || "none"}` + (c.skipped.length ? ` · skipped: ${c.skipped.map(x => `${x.path} (${x.reason})`).join(", ")}` : "") : " · task text only"));
       setRuns(await call<Run[]>(`/tasks/${selected}/runs`));
@@ -295,7 +296,8 @@ export default function App() {
             <label className="ctx-check"><input type="checkbox" checked={useContext} disabled={!selectedTask?.project_id} onChange={e=>setUseContext(e.target.checked)}/> Send project context to the agent (file tree + README/package.json{selectedTask?.project_id ? ` of "${projectName(selectedTask.project_id)}"` : ""})</label>
             {!selectedTask?.project_id && <small>Select a task that was created with a project to enable this.</small>}
             {useContext && <>
-              <textarea rows={3} value={ctxFiles} onChange={e=>setCtxFiles(e.target.value)} placeholder={"Optional: extra files, one relative path per line\nsrc/auth/login.ts"}/>
+              <label className="ctx-check"><input type="checkbox" checked={autoPick} onChange={e=>setAutoPick(e.target.checked)}/> Auto-pick the files most related to the task (searches names and contents locally)</label>
+              <textarea rows={3} value={ctxFiles} onChange={e=>setCtxFiles(e.target.value)} placeholder={"Optional: files you always want included, one relative path per line\nsrc/auth/login.ts"}/>
               <small>Read-only, max 20 files / 120 KB. Secrets (.env, keys), node_modules and symlinks are never sent. With a real provider (Anthropic/OpenAI/CLI) this content leaves your machine; the demo provider stays local.</small>
             </>}
           </div>

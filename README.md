@@ -81,6 +81,10 @@ MIT. Third-party tools and dependencies keep their own licenses.
 
 By default (`gatehouse.mode = live`) the panel embeds the dashboard served by your running backend (`http://127.0.0.1:4317` after `npm run build`, otherwise the Vite dev server on `:5173`), so after `git pull` + restart the IDE shows the new UI **without reinstalling the extension**. If the backend is not running the panel says so and offers Retry. Set `gatehouse.mode = bundled` to use the copy packaged inside the `.vsix` instead. Reinstall the `.vsix` only when the extension itself changes.
 
+## Project context (how agents see your code)
+
+Tick **Send project context** and HACC sends the agent a read-only snapshot: the file tree, `README.md`/`package.json`, the files you list, and — with **Auto-pick** on (default) — the files most related to your request. Auto-pick is a local keyword search over file names and contents (diacritics-insensitive, camelCase aware; files you name literally, like `src/App.tsx`, win; tests and docs rank lower; files over 40 KB are sent as excerpts around the matches). It makes no model call and nothing leaves your machine until the chosen provider is called. It is a single pass: unlike an IDE agent it cannot open more files on its own, so for precise questions name the files or paths in the request. Limits: 20 files / 120 KB; secrets, lockfiles, `node_modules` and symlinks are never included.
+
 ## Adding a project
 
 In the dashboard click **Projects → Add project — choose a folder…**. A native folder dialog opens on your computer; the chosen folder is registered, allowed for agents, and saved to `HACC_ALLOWED_PROJECT_ROOTS` in `.env` automatically (no restart, no manual editing). Drive roots and your whole home folder are refused. The dialog uses PowerShell on Windows, `osascript` on macOS and `zenity`/`kdialog` on Linux, and is only offered when HACC listens on localhost.

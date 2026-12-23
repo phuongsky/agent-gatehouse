@@ -64,8 +64,8 @@ router.post("/tasks", (req, res) => {
 });
 router.get("/tasks/:id/runs", (req, res) => res.json(query("SELECT id,agent_id,provider_id,status,output,error,started_at,finished_at FROM agent_runs WHERE task_id=? ORDER BY started_at", [req.params.id])));
 router.post("/tasks/:id/run-agent", async (req, res) => {
-  const body = z.object({ agentId: z.string(), providerId: z.string(), includeContext: z.boolean().optional(), files: z.array(z.string()).max(20).optional() }).parse(req.body);
-  try { res.json(await runAgent(req.params.id, body.agentId, body.providerId, { includeContext: body.includeContext, files: body.files })); }
+  const body = z.object({ agentId: z.string(), providerId: z.string(), includeContext: z.boolean().optional(), files: z.array(z.string()).max(20).optional(), autoPick: z.boolean().optional() }).parse(req.body);
+  try { res.json(await runAgent(req.params.id, body.agentId, body.providerId, { includeContext: body.includeContext, files: body.files, autoPick: body.autoPick })); }
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 router.post("/tasks/:id/approval", (req, res) => {
