@@ -6,7 +6,7 @@ import { config } from "./config.js";
 import { query, run } from "./db.js";
 import { providers } from "./providers/index.js";
 import { agents } from "./agents/definitions.js";
-import { createTask, runAgent, createApproval, decideApproval } from "./orchestrator.js";
+import { previewContext, createTask, runAgent, createApproval, decideApproval } from "./orchestrator.js";
 import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
 import { pickFolder } from "./folder-picker.js";
 import { addPickedProject } from "./project-registry.js";
@@ -63,6 +63,11 @@ router.post("/tasks", (req, res) => {
   res.status(201).json({ id: createTask(body.title, body.request, body.projectId) });
 });
 router.get("/tasks/:id/runs", (req, res) => res.json(query("SELECT id,agent_id,provider_id,status,output,error,started_at,finished_at FROM agent_runs WHERE task_id=? ORDER BY started_at", [req.params.id])));
+router.post("/tasks/:id/context-preview", (req, res) => {
+  const body = z.object({ files: z.array(z.string()).max(20).optional(), autoPick: z.boolean().optional() }).parse(req.body ?? {});
+  try { res.json(previewContext(req.params.id, body.files ?? [], body.autoPick ?? true)); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
 router.post("/tasks/:id/run-agent", async (req, res) => {
   const body = z.object({ agentId: z.string(), providerId: z.string(), includeContext: z.boolean().optional(), files: z.array(z.string()).max(20).optional(), autoPick: z.boolean().optional(), agentic: z.boolean().optional() }).parse(req.body);
   try { res.json(await runAgent(req.params.id, body.agentId, body.providerId, { includeContext: body.includeContext, files: body.files, autoPick: body.autoPick, agentic: body.agentic })); }

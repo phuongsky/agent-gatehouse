@@ -68,7 +68,8 @@ export default function App() {
   const [busy, setBusy] = useState(false);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("");
-  const [useContext, setUseContext] = useState(false);
+  const [useContext, setUseContext] = useState(true);
+  const [preview, setPreview] = useState<{ included: string[]; autoPicked: string[]; skipped: Array<{ path: string; reason: string }>; bytes: number } | null>(null);
   const [autoPick, setAutoPick] = useState(true);
   const [agentic, setAgentic] = useState(false);
   const [ctxFiles, setCtxFiles] = useState("");
@@ -146,6 +147,15 @@ export default function App() {
   }
   const projectName = (id?: string | null) => projects.find(p => p.id === id)?.name ?? "no project";
   const selectedTask = tasks.find(t => t.id === selected);
+  const sendContext = useContext && Boolean(selectedTask?.project_id);
+  async function previewCtx() {
+    if (!selected) return;
+    setBusy(true);
+    try {
+      const files = ctxFiles.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
+      setPreview(await call(`/tasks/${selected}/context-preview`, { method: "POST", body: JSON.stringify({ files, autoPick }) }));
+    } catch (err) { setMessage(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+  }
 
   async function runAgent(agent: Agent) {
     if (!selected) return;
@@ -155,7 +165,7 @@ export default function App() {
     setBusy(true);
     try {
       const files = ctxFiles.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
-      const r = await call<{ note?: string; toolCalls?: Array<{ name: string; ok: boolean }>; context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: useContext, autoPick, agentic, files }) });
+      const r = await call<{ note?: string; toolCalls?: Array<{ name: string; ok: boolean }>; context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: sendContext, autoPick, agentic, files }) });
       const c = r.context;
       setMessage(`${agent.name} completed using ${provider.id}` + (c ? ` · sent ${c.included.length} file(s): ${c.included.join(", ") || "none"}` + (c.skipped.length ? ` · skipped: ${c.skipped.map(x => `${x.path} (${x.reason})`).join(", ")}` : "") : " · task text only") + (r.toolCalls?.length ? ` · agent used ${r.toolCalls.length} file tool call(s)` : "") + (r.note ? ` · ${r.note}` : ""));
       setRuns(await call<Run[]>(`/tasks/${selected}/runs`));
@@ -294,9 +304,12 @@ export default function App() {
           <div className="panel-head"><div><h2>Specialist agents</h2><p>Run agents independently against the selected task.</p></div></div>
           {!selected && <div className="notice"><CircleAlert size={17}/><span>Step 1: create a task on the left (or click one in "Recent tasks"). Run buttons unlock once a task is selected.</span></div>}
           <div className="ctx-box">
-            <label className="ctx-check"><input type="checkbox" checked={useContext} disabled={!selectedTask?.project_id} onChange={e=>setUseContext(e.target.checked)}/> Send project context to the agent (file tree + README/package.json{selectedTask?.project_id ? ` of "${projectName(selectedTask.project_id)}"` : ""})</label>
-            {!selectedTask?.project_id && <small>Select a task that was created with a project to enable this.</small>}
-            {useContext && <>
+            {!selectedTask?.project_id
+              ? <div className="notice warn"><CircleAlert size={17}/><span><b>No project on this task</b>, so the agent sees only your text and cannot read any code. Create the task with a Project selected (Projects panel → Add project).</span></div>
+              : <label className="ctx-check"><input type="checkbox" checked={useContext} onChange={e=>setUseContext(e.target.checked)}/> Send project files of "{projectName(selectedTask.project_id)}" to the agent (file tree, README/package.json and the files related to the task)</label>}
+            {sendContext && <>
+              <button className="ghost" type="button" disabled={busy} onClick={() => void previewCtx()}>Preview what will be sent (free, no model call)</button>
+              {preview && <small>{preview.included.length} file(s), {Math.round(preview.bytes / 1024)} KB: {preview.included.join(", ") || "none"}{preview.skipped.length ? ` · skipped: ${preview.skipped.map(x => `${x.path} (${x.reason})`).join(", ")}` : ""}</small>}
               <label className="ctx-check"><input type="checkbox" checked={autoPick} onChange={e=>setAutoPick(e.target.checked)}/> Auto-pick the files most related to the task (searches names and contents locally)</label>
               <label className="ctx-check"><input type="checkbox" checked={agentic} onChange={e=>setAgentic(e.target.checked)}/> Let the agent open more files itself (read-only tools, up to 12 calls; Anthropic / OpenAI-compatible providers, uses more tokens)</label>
               <textarea rows={3} value={ctxFiles} onChange={e=>setCtxFiles(e.target.value)} placeholder={"Optional: files you always want included, one relative path per line\nsrc/auth/login.ts"}/>
