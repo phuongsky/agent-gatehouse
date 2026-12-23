@@ -85,6 +85,14 @@ By default (`gatehouse.mode = live`) the panel embeds the dashboard served by yo
 
 Tick **Send project context** and HACC sends the agent a read-only snapshot: the file tree, `README.md`/`package.json`, the files you list, and — with **Auto-pick** on (default) — the files most related to your request. Auto-pick is a local keyword search over file names and contents (diacritics-insensitive, camelCase aware; files you name literally, like `src/App.tsx`, win; tests and docs rank lower; files over 40 KB are sent as excerpts around the matches). It makes no model call and nothing leaves your machine until the chosen provider is called. It is a single pass: unlike an IDE agent it cannot open more files on its own, so for precise questions name the files or paths in the request. Limits: 20 files / 120 KB; secrets, lockfiles, `node_modules` and symlinks are never included.
 
+### Letting the agent open files itself (Anthropic, OpenAI-compatible)
+
+Tick **Let the agent open more files itself** and, when the agent runs on the Anthropic or OpenAI-compatible provider (any gateway that supports `tools` on `/chat/completions`), it gets three read-only tools — `list_dir`, `search`, `read_file` — and can explore the project in a loop like an IDE agent, after receiving the snapshot above. Guards: confined to the project folder (symlinks, `..`, absolute paths, `.env`/keys/CI files refused), at most 12 tool calls and ~200 KB of returned data per run, 400 lines per read, no write tools, no shell, no network. Every call is written to the audit log and listed at the end of the agent's answer. CLI and demo providers — and gateways/models that reject tool calling — use the snapshot only; the response says so.
+
+### Letting the agent open files itself (Anthropic)
+
+Tick **Let the agent open more files itself** and, when the agent runs on the Anthropic provider, it gets three read-only tools — `list_dir`, `search`, `read_file` — and can explore the project in a loop like an IDE agent, after receiving the snapshot above. Guards: confined to the project folder (symlinks, `..`, absolute paths, `.env`/keys/CI files refused), at most 12 tool calls and ~200 KB of returned data per run, 400 lines per read, no write tools, no shell, no network. Every call is written to the audit log and listed at the end of the agent's answer. Other providers (OpenAI-compatible, CLI, demo) ignore the option and use the snapshot only; the response says so.
+
 ## Adding a project
 
 In the dashboard click **Projects → Add project — choose a folder…**. A native folder dialog opens on your computer; the chosen folder is registered, allowed for agents, and saved to `HACC_ALLOWED_PROJECT_ROOTS` in `.env` automatically (no restart, no manual editing). Drive roots and your whole home folder are refused. The dialog uses PowerShell on Windows, `osascript` on macOS and `zenity`/`kdialog` on Linux, and is only offered when HACC listens on localhost.

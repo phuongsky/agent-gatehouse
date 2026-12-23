@@ -4,7 +4,7 @@ import { isProtectedPath } from "./executor/package-validator.js";
 
 /** Deterministic, offline file retrieval: picks the files most related to the request (no model call, no network). */
 
-const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", "out", ".next", ".nuxt", "coverage", "__pycache__", ".venv", "venv", "target", ".idea", ".vscode", "data"]);
+export const SKIP_DIRS = new Set([".git", "node_modules", "dist", "build", "out", ".next", ".nuxt", "coverage", "__pycache__", ".venv", "venv", "target", ".idea", ".vscode", "data"]);
 const TEXT_EXT = new Set([".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".md", ".sql", ".css", ".scss", ".html", ".vue", ".svelte", ".py", ".go", ".rs", ".java", ".kt", ".cs", ".php", ".rb", ".yml", ".yaml", ".toml", ".sh", ".ps1", ".txt"]);
 const SKIP_FILES = /(^|\/)(package-lock\.json|yarn\.lock|pnpm-lock\.yaml|composer\.lock)$|\.min\.(js|css)$|\.map$/i;
 const STOP = new Set(("the and for with that this from into your you are was were will can how what why when where which about please analyze analyse analysis requirement request task " +

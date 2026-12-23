@@ -70,6 +70,7 @@ export default function App() {
   const [projectId, setProjectId] = useState("");
   const [useContext, setUseContext] = useState(false);
   const [autoPick, setAutoPick] = useState(true);
+  const [agentic, setAgentic] = useState(false);
   const [ctxFiles, setCtxFiles] = useState("");
   const [projPathInput, setProjPathInput] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
@@ -154,9 +155,9 @@ export default function App() {
     setBusy(true);
     try {
       const files = ctxFiles.split(/\r?\n/).map(f => f.trim()).filter(Boolean);
-      const r = await call<{ context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: useContext, autoPick, files }) });
+      const r = await call<{ note?: string; toolCalls?: Array<{ name: string; ok: boolean }>; context?: { included: string[]; skipped: Array<{ path: string; reason: string }> } }>(`/tasks/${selected}/run-agent`, { method: "POST", body: JSON.stringify({ agentId: agent.id, providerId: provider.id, includeContext: useContext, autoPick, agentic, files }) });
       const c = r.context;
-      setMessage(`${agent.name} completed using ${provider.id}` + (c ? ` · sent ${c.included.length} file(s): ${c.included.join(", ") || "none"}` + (c.skipped.length ? ` · skipped: ${c.skipped.map(x => `${x.path} (${x.reason})`).join(", ")}` : "") : " · task text only"));
+      setMessage(`${agent.name} completed using ${provider.id}` + (c ? ` · sent ${c.included.length} file(s): ${c.included.join(", ") || "none"}` + (c.skipped.length ? ` · skipped: ${c.skipped.map(x => `${x.path} (${x.reason})`).join(", ")}` : "") : " · task text only") + (r.toolCalls?.length ? ` · agent used ${r.toolCalls.length} file tool call(s)` : "") + (r.note ? ` · ${r.note}` : ""));
       setRuns(await call<Run[]>(`/tasks/${selected}/runs`));
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -297,6 +298,7 @@ export default function App() {
             {!selectedTask?.project_id && <small>Select a task that was created with a project to enable this.</small>}
             {useContext && <>
               <label className="ctx-check"><input type="checkbox" checked={autoPick} onChange={e=>setAutoPick(e.target.checked)}/> Auto-pick the files most related to the task (searches names and contents locally)</label>
+              <label className="ctx-check"><input type="checkbox" checked={agentic} onChange={e=>setAgentic(e.target.checked)}/> Let the agent open more files itself (read-only tools, up to 12 calls; Anthropic / OpenAI-compatible providers, uses more tokens)</label>
               <textarea rows={3} value={ctxFiles} onChange={e=>setCtxFiles(e.target.value)} placeholder={"Optional: files you always want included, one relative path per line\nsrc/auth/login.ts"}/>
               <small>Read-only, max 20 files / 120 KB. Secrets (.env, keys), node_modules and symlinks are never sent. With a real provider (Anthropic/OpenAI/CLI) this content leaves your machine; the demo provider stays local.</small>
             </>}
