@@ -6,7 +6,7 @@ describe("extension allowlist", () => {
     ["GET", "/api/health"], ["GET", "/api/tasks"], ["GET", "/api/tasks/abc-123/runs"],
     ["GET", "/api/executions"], ["GET", "/api/executions/abc-123"],
     ["GET", "/api/maestro/sessions"], ["GET", "/api/approvals"], ["GET", "/api/audit"],
-    ["POST", "/api/tasks"], ["POST", "/api/projects/pick"], ["POST", "/api/tasks/abc/run-agent"],
+    ["POST", "/api/tasks"], ["POST", "/api/projects/pick"], ["POST", "/api/projects/register"], ["POST", "/api/tasks/abc/run-agent"],
     ["POST", "/api/tasks/abc/approval"], ["POST", "/api/approvals/xyz/decision"],
     ["POST", "/api/executions"], ["POST", "/api/executions/abc/capture"], ["POST", "/api/executions/abc/package"],
     ["POST", "/api/executions/abc/apply"], ["POST", "/api/executions/abc/discard"],

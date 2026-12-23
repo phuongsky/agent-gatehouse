@@ -45,6 +45,17 @@ router.post("/projects/pick", async (_req, res) => {
   } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 
+// Register a project from a path the user typed, pasted or dragged into the dashboard.
+// Same guards as the native dialog: must exist, not a drive root, not the home folder;
+// persists to .env via addPickedProject.
+router.post("/projects/register", (req, res) => {
+  const body = z.object({ path: z.string().min(1).max(500) }).parse(req.body);
+  try {
+    const added = addPickedProject(body.path);
+    res.status(added.alreadyRegistered ? 200 : 201).json(added);
+  } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+
 router.get("/tasks", (_req, res) => res.json(query("SELECT * FROM tasks ORDER BY created_at DESC")));
 router.post("/tasks", (req, res) => {
   const body = z.object({ title: z.string().min(1), request: z.string().min(5), projectId: z.string().optional() }).parse(req.body);

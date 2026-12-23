@@ -2,14 +2,20 @@ import { spawn } from "node:child_process";
 
 export type Picker = () => Promise<string | null>;
 
+// The shell's BrowseForFolder dialog shows the full drive tree (This PC -> C:, D:, E:, ...)
+// and is the standard "select folder" UX on Windows; the legacy .NET FolderBrowserDialog
+// hides drives by default on Windows 10/11, which is why D:/E: were not visible.
 const WIN_SCRIPT = [
-  "[Console]::OutputEncoding=[System.Text.Encoding]::UTF8",
   "Add-Type -AssemblyName System.Windows.Forms",
-  "$o=New-Object System.Windows.Forms.Form;$o.TopMost=$true;$o.ShowInTaskbar=$false;$o.StartPosition='CenterScreen';$o.Size=New-Object System.Drawing.Size(0,0)",
-  "$d=New-Object System.Windows.Forms.FolderBrowserDialog",
-  "$d.Description='Choose the project folder for Agent Gatehouse';$d.ShowNewFolderButton=$false",
-  "$o.Show();$o.Activate()",
-  "if($d.ShowDialog($o) -eq 'OK'){[Console]::Out.Write($d.SelectedPath)}"
+  "$shell = New-Object -ComObject Shell.Application",
+  "$folder = $shell.BrowseForFolder(0, 'Choose the project folder for Agent Gatehouse', 0x40)",
+  "if ($folder -ne $null) {",
+  "  $path = $folder.Self.Path",
+  "  if ($path -and (Test-Path -LiteralPath $path -PathType Container)) {",
+  "    [Console]::OutputEncoding = [System.Text.Encoding]::UTF8",
+  "    [Console]::Out.Write($path)",
+  "  }",
+  "}"
 ].join(";");
 
 function run(cmd: string, args: string[]): Promise<{ code: number | null; out: string; missing: boolean }> {

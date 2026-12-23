@@ -70,6 +70,7 @@ export default function App() {
   const [projectId, setProjectId] = useState("");
   const [useContext, setUseContext] = useState(false);
   const [ctxFiles, setCtxFiles] = useState("");
+  const [projPathInput, setProjPathInput] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [executorLevel, setExecutorLevel] = useState<string>("off");
@@ -123,6 +124,19 @@ export default function App() {
     try {
       const x = await call<{ cancelled?: boolean; id?: string; name?: string; savedToEnv?: boolean; alreadyRegistered?: boolean }>("/projects/pick", { method: "POST", body: "{}" });
       if (x.cancelled) { setMessage("No folder chosen."); return; }
+      if (x.id) setProjectId(x.id);
+      setMessage(x.alreadyRegistered ? `"${x.name}" is already registered.` : `Project "${x.name}" added.` + (x.savedToEnv === false ? " Note: could not update .env; it will be forgotten after a restart." : ""));
+      await refresh();
+    } catch (err) { setMessage(err instanceof Error ? err.message : String(err)); } finally { setBusy(false); }
+  }
+  /** Register a project from a typed/pasted/dropped path. The server applies the same guards as the dialog (must exist, not a drive root or the home folder). */
+  async function registerProjectByPath(raw: string) {
+    const p = raw.trim().replace(/^"|"$/g, "");
+    if (!p) { setMessage("Paste a folder path or drag a folder here first."); return; }
+    setBusy(true);
+    try {
+      const x = await call<{ id?: string; name?: string; savedToEnv?: boolean; alreadyRegistered?: boolean }>("/projects/register", { method: "POST", body: JSON.stringify({ path: p }) });
+      setProjPathInput("");
       if (x.id) setProjectId(x.id);
       setMessage(x.alreadyRegistered ? `"${x.name}" is already registered.` : `Project "${x.name}" added.` + (x.savedToEnv === false ? " Note: could not update .env; it will be forgotten after a restart." : ""));
       await refresh();
@@ -244,9 +258,23 @@ export default function App() {
         <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
       </section>
       <section className="panel" id="projects">
-        <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Click "Add project" and pick the folder in the dialog; no configuration needed.</p></div><span className="pill">{projects.length} registered</span></div>
+        <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Pick a folder in the dialog, or type / paste / drag a folder path below.</p></div><span className="pill">{projects.length} registered</span></div>
         {projects.map(p => <div className="task-row" key={p.id}><span><b>{p.name}</b><small>{p.root_path}</small></span></div>)}
-        <button className="ghost" type="button" disabled={busy} onClick={() => void addProject()}><FolderGit2 size={15}/> Add project — choose a folder…</button>
+        <div className="add-project-row">
+          <button className="ghost" type="button" disabled={busy} onClick={() => void addProject()}><FolderGit2 size={15}/> Add project — choose a folder…</button>
+          <span className="or-sep">or</span>
+          <input
+            className="path-input"
+            value={projPathInput}
+            onChange={e => setProjPathInput(e.target.value)}
+            onDragOver={e => e.preventDefault()}
+            onDrop={e => { e.preventDefault(); const t = e.dataTransfer.getData("text/uri-list") || e.dataTransfer.getData("text/plain"); setProjPathInput(t.trim()); }}
+            onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); void registerProjectByPath(projPathInput); } }}
+            placeholder="…or paste / drag a folder path here, e.g. E:\Project\my-app"
+          />
+          <button className="ghost" type="button" disabled={busy || !projPathInput.trim()} onClick={() => void registerProjectByPath(projPathInput)}>Use path</button>
+        </div>
+        <small className="proj-hint">Drag a folder from File Explorer into the box (or paste its path). The folder must exist; whole drives and your home folder are refused.</small>
       </section>
       <div className="content-grid">
         <section className="panel task-panel">
