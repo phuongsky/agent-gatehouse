@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
 import { requireToken } from "../auth.js";
-import { startDispatch, fanOut, listDispatches, buildWorkOrder } from "../dispatch/dispatch.js";
+import { startDispatch, startRevise, startSplit, fanOut, listDispatches, buildWorkOrder } from "../dispatch/dispatch.js";
 import { reviewExecution, listReviews } from "../dispatch/review.js";
 import { TARGETS } from "../dispatch/targets.js";
 import { chatHubEnabled, listSessions } from "../chat-hub/index.js";
@@ -53,13 +53,21 @@ executorRouter.post("/:id/discard", async (req, res) => {
 
 // ---- Orchestration: hand the work to an agent, collect, cross-review ----
 executorRouter.post("/:id/dispatch", (req, res) => {
-  const body = z.object({ target: z.string().min(1), chain: z.array(z.string()).max(3).optional(), autoCapture: z.boolean().optional(), reviewProvider: z.string().optional() }).parse(req.body);
-  try { res.status(202).json(startDispatch(req.params.id!, body.target, { chain: body.chain, autoCapture: body.autoCapture, reviewProvider: body.reviewProvider })); }
+  const body = z.object({ target: z.string().min(1), chain: z.array(z.string()).max(3).optional(), autoCapture: z.boolean().optional(), reviewProvider: z.string().optional(), fixWith: z.string().optional(), maxRounds: z.number().int().min(1).max(3).optional() }).parse(req.body);
+  try { res.status(202).json(startDispatch(req.params.id!, body.target, { chain: body.chain, autoCapture: body.autoCapture, reviewProvider: body.reviewProvider, fixWith: body.fixWith, maxRounds: body.maxRounds })); }
   catch (e) { res.status(400).json({ error: errorOf(e) }); }
 });
 executorRouter.post("/fanout", async (req, res) => {
   const body = z.object({ approvalId: z.string().min(1), targets: z.array(z.string()).min(1).max(4), chain: z.array(z.string()).max(3).optional(), autoCapture: z.boolean().optional(), reviewProvider: z.string().optional() }).parse(req.body);
   try { res.status(202).json(await fanOut(body.approvalId, body.targets, body)); } catch (e) { res.status(400).json({ error: errorOf(e) }); }
+});
+executorRouter.post("/:id/revise", (req, res) => {
+  const body = z.object({ target: z.string().min(1), reviewProvider: z.string().optional(), maxRounds: z.number().int().min(1).max(3).optional() }).parse(req.body);
+  try { res.status(202).json(startRevise(req.params.id!, body.target, body)); } catch (e) { res.status(400).json({ error: errorOf(e) }); }
+});
+executorRouter.post("/:id/split", (req, res) => {
+  const body = z.object({ assignments: z.array(z.object({ target: z.string().min(1), files: z.array(z.string().min(1)).min(1).max(200) })).min(2).max(4), autoCapture: z.boolean().optional(), reviewProvider: z.string().optional(), fixWith: z.string().optional(), maxRounds: z.number().int().min(1).max(3).optional() }).parse(req.body);
+  try { res.status(202).json(startSplit(req.params.id!, body.assignments, body)); } catch (e) { res.status(400).json({ error: errorOf(e) }); }
 });
 executorRouter.get("/:id/dispatches", (req, res) => res.json(listDispatches(req.params.id!)));
 executorRouter.get("/:id/workorder", (req, res) => {

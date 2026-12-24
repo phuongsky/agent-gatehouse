@@ -11,7 +11,7 @@ type Project = { id: string; name: string; root_path: string };
 type Run = { id: string; agent_id: string; provider_id: string; status: string; output?: string; error?: string };
 type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
 type Execution = { id: string; task_id: string; project_id: string; group_id?: string | null; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
-type ExecutionDetail = Execution & { diff_text: string | null; diff_approval_id: string | null; worktree_path: string | null };
+type ExecutionDetail = Execution & { diff_text: string | null; diff_approval_id: string | null; worktree_path: string | null; scope_json?: string };
 type MaestroSession = { session_ref: string; status: string; source_mtime: string; captured_at: string; preview: string };
 
 let sessionToken = "";

@@ -11,8 +11,8 @@ const bin = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-bin-"));
 // POSIX: #!/bin/sh script; Windows: .cmd shim (spawn with shell:true resolves it via PATHEXT).
 const script = (name: string, body: string) =>
   fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nIN=$(cat)\nfirst=$(echo "$IN" | head -1)\necho "== ${"$"}{0##*/} ==" >> "${"$"}{HACC_TEST_OUT:-/dev/null}"\necho "$IN" >> "${"$"}{HACC_TEST_OUT:-/dev/null}"\n${body}\n`, { mode: 0o755 });
-script("claude", `if [ -n "$HACC_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$HACC_SLOW"; sleep 0.4; rm ../lock-$$; fi\necho changed >> a.txt\necho sneaky > b.txt\necho "got: $first"`);
-script("codex", `echo codex-edit >> a.txt\necho "codex saw handoff"`);
+script("claude", `if [ -n "$HACC_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$HACC_SLOW"; sleep 0.4; rm ../lock-$$; fi\nif [ -n "$HACC_SPLIT_OK" ]; then echo A >> a.txt; echo "claude split"; exit 0; fi\necho changed >> a.txt\necho sneaky > b.txt\necho "got: $first"`);
+script("codex", `if [ -n "$HACC_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$HACC_SLOW"; sleep 0.4; rm ../lock-$$; fi\nif [ -n "$HACC_SPLIT_OK" ]; then echo B > b.txt; echo "codex split"; exit 0; fi\necho codex-edit >> a.txt\necho "codex saw handoff"`);
 // Windows: .cmd shims delegate to a PowerShell fake (always present; batch can't read all of stdin or count locks).
 fs.writeFileSync(path.join(bin, "fake-cli.ps1"), `
 param([string]$Name)
@@ -26,10 +26,26 @@ if ($Name -eq "claude") {
     Add-Content -Path $env:HACC_SLOW -Value $n
     Start-Sleep -Milliseconds 400; Remove-Item $lock -Force
   }
+  if ($env:HACC_SPLIT_OK) {
+    Add-Content -Path "a.txt" -Value "A"
+    Write-Output "claude split"
+    exit
+  }
   Add-Content -Path "a.txt" -Value "changed"
   Set-Content -Path "b.txt" -Value "sneaky"
   Write-Output "got: $first"
 } else {
+  if ($env:HACC_SLOW) {
+    $lock = Join-Path ".." ("lock-" + $PID); New-Item -ItemType File -Path $lock -Force | Out-Null
+    $n = (Get-ChildItem .. -Filter "lock-*").Count
+    Add-Content -Path $env:HACC_SLOW -Value $n
+    Start-Sleep -Milliseconds 400; Remove-Item $lock -Force
+  }
+  if ($env:HACC_SPLIT_OK) {
+    Set-Content -Path "b.txt" -Value "B"
+    Write-Output "codex split"
+    exit
+  }
   Add-Content -Path "a.txt" -Value "codex-edit"
   Write-Output "codex saw handoff"
 }
@@ -49,6 +65,11 @@ const { createTask, createApproval, decideApproval } = await import("../orchestr
 const { createExecution, captureExecution } = await import("../executor/executions.js");
 const { startDispatch, buildWorkOrder, listDispatches, fanOut } = await import("./dispatch.js");
 const { reviewExecution, parseVerdict } = await import("./review.js");
+const { providers } = await import("../providers/index.js");
+const { startRevise, startSplit } = await import("./dispatch.js");
+// A reviewer whose answers the test controls.
+const answers: string[] = [];
+providers.push({ id: "scripted", kind: "mock", available: () => true, run: async () => ({ text: answers.shift() ?? "VERDICT: APPROVE", provider: "scripted", model: "t" }) } as any);
 
 async function prepared(files: string[]) {
   const taskId = createTask("Edit a", "change a.txt please");
@@ -81,12 +102,13 @@ describe("dispatch + cross-review", () => {
 
   it("runs a CLI agent in the worktree; out-of-scope edits are rejected at capture", async () => {
     const x = await prepared(["a.txt"]);
+    const before = fs.readFileSync(path.join(project, "a.txt"), "utf8");
     const r = startDispatch(x.id, "claude-code");
     expect(r.mode).toBe("cli");
     expect(() => startDispatch(x.id, "claude-code")).toThrow(/already running/);
     const d = await waitDone(x.id);
     expect(d.status).toBe("done"); expect(d.output).toContain("got: # Work order");
-    expect(fs.readFileSync(path.join(project, "a.txt"), "utf8")).toBe("one\n"); // main tree untouched
+    expect(fs.readFileSync(path.join(project, "a.txt"), "utf8")).toBe(before); // main tree untouched
     const auto = rows(x.id).find(r => r.target === "auto-capture");
     expect(auto.status).toBe("failed"); expect(auto.error).toMatch(/scope|outside|not approved|b\.txt/i);
     expect((query<any>("SELECT status FROM executions WHERE id=?", [x.id])[0]).status).toBe("prepared");
@@ -196,4 +218,89 @@ describe("dispatch + cross-review", () => {
     await applyExecution(done[0].id, done[0].diff_hash);
     await expect(applyExecution(done[1].id, done[1].diff_hash)).rejects.toThrow(/HEAD moved|not clean/);
   }, 30000);
+
+  const exec = (id: string) => query<any>("SELECT * FROM executions WHERE id=?", [id])[0];
+  const targetsOf = (id: string) => rows(id).slice().reverse().map(r => r.target);
+
+  it("reviewer says CHANGES -> second agent fixes with the findings -> recapture -> review again", async () => {
+    const out = path.join(dataDir, "revise-out.txt"); process.env.HACC_TEST_OUT = out;
+    answers.push("VERDICT: CHANGES\n- a.txt: handle the empty case (FIXME-123)", "VERDICT: APPROVE\nlooks good");
+    const x = await prepared(["a.txt", "b.txt"]);
+    startDispatch(x.id, "claude-code", { reviewProvider: "scripted", fixWith: "codex" });
+    await until(() => rows(x.id).filter(r => r.target === "auto-review" && r.status === "done").length === 2);
+    expect(targetsOf(x.id)).toEqual(["claude-code", "auto-capture", "auto-review", "revise", "codex", "auto-capture", "auto-review"]);
+    const log = fs.readFileSync(out, "utf8"); const codexPart = log.slice(log.indexOf("== codex =="));
+    expect(codexPart).toContain("## Review feedback to address"); expect(codexPart).toContain("FIXME-123");
+    const e = exec(x.id);
+    expect(e.status).toBe("captured"); expect(e.diff_text).toContain("codex-edit");
+    const approvals = query<any>("SELECT status FROM approvals WHERE kind='diff' AND task_id=?", [e.task_id]).map(a => a.status).sort();
+    expect(approvals).toEqual(["pending", "superseded"]); // the first diff's approval was voided
+    expect(listDispatches(x.id).every((r: any) => r.status !== "failed")).toBe(true);
+    delete process.env.HACC_TEST_OUT;
+  });
+
+  it("stops after the maximum number of fix rounds and leaves the decision to a person", async () => {
+    answers.push("VERDICT: BLOCK\nno", "VERDICT: BLOCK\nstill no");
+    const x = await prepared(["a.txt", "b.txt"]);
+    startDispatch(x.id, "claude-code", { reviewProvider: "scripted", fixWith: "codex", maxRounds: 1 });
+    await until(() => rows(x.id).some(r => r.target === "revise" && r.status === "failed"));
+    expect(rows(x.id).find(r => r.target === "revise" && r.status === "failed").error).toMatch(/maximum number of fix rounds/);
+    expect(rows(x.id).filter(r => r.target === "codex").length).toBe(1);
+    expect(exec(x.id).status).toBe("captured");
+  });
+
+  it("manual revise: needs a CHANGES/BLOCK review of the current diff", async () => {
+    const x = await prepared(["a.txt", "b.txt"]);
+    startDispatch(x.id, "claude-code"); await waitDone(x.id);
+    expect(() => startRevise(x.id, "codex")).toThrow(/cross-review/);
+    answers.push("VERDICT: APPROVE\nok"); await reviewExecution(x.id, "scripted");
+    expect(() => startRevise(x.id, "codex")).toThrow(/nothing to fix/);
+    answers.push("VERDICT: CHANGES\nplease"); await reviewExecution(x.id, "scripted");
+    const before = exec(x.id).diff_hash;
+    expect(() => startRevise(x.id, "roo-code")).toThrow(/headless CLI/);
+    startRevise(x.id, "codex");
+    await until(() => rows(x.id).filter(r => r.target === "auto-capture").length === 2);
+    expect(exec(x.id).diff_hash).not.toBe(before); expect(exec(x.id).status).toBe("captured");
+  });
+
+  it("split: agents work at the same time on different files and the results are merged", async () => {
+    const log = path.join(dataDir, "split-overlap.txt"); process.env.HACC_SLOW = log; process.env.HACC_SPLIT_OK = "1";
+    try {
+      const before = fs.readFileSync(path.join(project, "a.txt"), "utf8");
+      const x = await prepared(["a.txt", "b.txt"]);
+      const r = startSplit(x.id, [{ target: "claude-code", files: ["a.txt"] }, { target: "codex", files: ["b.txt"] }]) as any;
+      expect(r.agents.length).toBe(2);
+      await until(() => rows(x.id).some(r => r.target === "split-merge") || rows(x.id).some(r => r.target === "auto-capture"));
+      if (rows(x.id).some(r => r.target === "split-merge" && r.status === "failed")) {
+        const failed = rows(x.id).find(r => r.target === "split-merge" && r.status === "failed");
+        throw new Error("split-merge failed: " + failed?.error);
+      }
+      await waitDone(x.id);
+      expect(Math.max(...fs.readFileSync(log, "utf8").trim().split("\n").map(Number))).toBe(2); // both ran at once
+      const merge = rows(x.id).find(r => r.target === "split-merge"); expect(merge.status).toBe("done");
+      const e = exec(x.id); expect(e.status).toBe("captured");
+      expect(e.diff_text).toContain("+A"); expect(e.diff_text).toContain("+B");
+      expect(fs.readFileSync(path.join(project, "a.txt"), "utf8")).toBe(before); // main tree untouched
+      const wts = await git(project, ["worktree", "list"]);
+      expect(wts).not.toMatch(/-s0|-s1/); // scratch copies are gone
+    } finally { delete process.env.HACC_SLOW; delete process.env.HACC_SPLIT_OK; }
+  }, 30000);
+
+  it("split: an agent touching a file that is not its own aborts the merge", async () => {
+    const x = await prepared(["a.txt", "b.txt"]);
+    startSplit(x.id, [{ target: "claude-code", files: ["a.txt"] }, { target: "codex", files: ["b.txt"] }]); // default fakes edit a.txt / b.txt both
+    await until(() => rows(x.id).some(r => r.target === "split-merge"));
+    expect(rows(x.id).find(r => r.target === "split-merge").status).toBe("failed");
+    const wt = exec(x.id).worktree_path;
+    expect((await git(wt, ["status", "--porcelain"])).trim()).toBe(""); // nothing was copied
+    expect(exec(x.id).status).toBe("prepared");
+  }, 30000);
+
+  it("split: validates assignments", async () => {
+    const x = await prepared(["a.txt", "b.txt"]);
+    expect(() => startSplit(x.id, [{ target: "claude-code", files: ["a.txt"] }])).toThrow(/2 to 4/);
+    expect(() => startSplit(x.id, [{ target: "claude-code", files: ["a.txt"] }, { target: "codex", files: ["a.txt"] }])).toThrow(/disjoint/);
+    expect(() => startSplit(x.id, [{ target: "claude-code", files: ["a.txt"] }, { target: "codex", files: ["zzz.txt"] }])).toThrow(/approved scope/);
+    expect(() => startSplit(x.id, [{ target: "claude-code", files: ["a.txt"] }, { target: "roo-code", files: ["b.txt"] }])).toThrow(/headless/);
+  });
 });

@@ -20,7 +20,11 @@ export const config = {
   /** How many headless agents may run at the same time (others wait in a queue). */
   maxParallel: Math.max(1, Number(process.env.HACC_MAX_PARALLEL ?? 2)),
   /** When true, a diff cannot be approved until a cross-review of that exact diff exists. */
-  requireReview: process.env.HACC_REQUIRE_REVIEW === "true",
+  requireReview: process.env.HACC_REQUIRE_REVIEW === "true" || process.env.HACC_REQUIRE_REVIEW === "passing",
+  /** HACC_REQUIRE_REVIEW=passing: the newest review of that diff must also say APPROVE. */
+  reviewMustPass: process.env.HACC_REQUIRE_REVIEW === "passing",
+  /** Max automatic "reviewer asks for changes -> another agent fixes" rounds. */
+  maxReviseRounds: Math.min(3, Math.max(1, Number(process.env.HACC_MAX_REVISE_ROUNDS ?? 2))),
   maestroStateDir: process.env.HACC_MAESTRO_STATE_DIR ?? "",
   maestroAllowedRoots: list(process.env.HACC_ALLOWED_MAESTRO_ROOTS),
   openai: {

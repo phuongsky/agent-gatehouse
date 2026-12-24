@@ -20,9 +20,11 @@ export async function createWorktree(repo: string, dataDir: string, execId: stri
 }
 
 /** Parse `git diff --raw -z` and reject anything that is not a plain file inside the approved scope. */
-function validateChanges(raw: string, approved: string[]): string[] {
+export type Change = { file: string; status: string };
+function validateChanges(raw: string, approved: string[]): string[] { return parseChanges(raw, approved).map(c => c.file); }
+function parseChanges(raw: string, approved: string[]): Change[] {
   const parts = raw.split("\0").filter(Boolean);
-  const files: string[] = [];
+  const files: Change[] = [];
   for (let i = 0; i < parts.length; i += 2) {
     const meta = parts[i]!, file = parts[i + 1]!;
     const [srcMode, dstMode] = meta.slice(1).split(" ");
@@ -31,7 +33,7 @@ function validateChanges(raw: string, approved: string[]): string[] {
     assertSafeRelativePath(file);
     if (file.split("/")[0] === ".git" || file.endsWith(".gitmodules")) throw new Error(`Protected path rejected: ${file}`);
     if (!approved.includes(file)) throw new Error(`File not in approved scope: ${file}`);
-    files.push(file);
+    files.push({ file, status: meta.slice(1).split(" ")[4] ?? "M" });
   }
   return files;
 }
@@ -69,4 +71,38 @@ export async function discard(repo: string, dataDir: string, execId: string) {
   const dir = path.join(dataDir, "worktrees", execId);
   await git(repo, ["worktree", "remove", "--force", dir]).catch(() => undefined);
   await git(repo, ["branch", "-D", branchOf(execId)]).catch(() => undefined);
+}
+
+// ---- side worktrees: let several agents edit different files at the same time, then merge their results ----
+/** A scratch copy of `fromWorktree`'s current commit. It is never a candidate for merging itself. */
+export async function createSideWorktree(repo: string, dataDir: string, name: string, fromWorktree: string) {
+  const dir = path.join(dataDir, "worktrees", name);
+  fs.mkdirSync(path.dirname(dir), { recursive: true });
+  const head = (await git(fromWorktree, ["rev-parse", "HEAD"])).trim();
+  await git(repo, ["worktree", "add", "--detach", dir, head]);
+  return dir;
+}
+export async function removeSideWorktree(repo: string, dir: string) {
+  await git(repo, ["worktree", "remove", "--force", dir]).catch(() => undefined);
+}
+/** What an agent changed in a side worktree, restricted to the files it was assigned. */
+export async function collectChanges(side: string, allowed: string[]): Promise<Change[]> {
+  await git(side, ["add", "-A"]);
+  const raw = await git(side, ["diff", "--raw", "-z", "--no-renames", "--cached", "HEAD"]);
+  return parseChanges(raw, allowed);
+}
+/** Copy validated changes into the main execution worktree (regular files only, confined to it). */
+export function copyChanges(side: string, main: string, changes: Change[]) {
+  const root = path.resolve(main);
+  for (const c of changes) {
+    const dst = path.resolve(root, c.file);
+    if (!dst.startsWith(root + path.sep)) throw new Error(`Refusing path outside worktree: ${c.file}`);
+    if (c.status === "D") { fs.rmSync(dst, { force: true }); continue; }
+    const src = path.join(side, c.file);
+    const st = fs.lstatSync(src);
+    if (!st.isFile()) throw new Error(`Not a regular file: ${c.file}`);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(src, dst);
+    fs.chmodSync(dst, st.mode & 0o111 ? 0o755 : 0o644);
+  }
 }

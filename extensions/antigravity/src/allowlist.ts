@@ -5,7 +5,7 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["POST", /^\/api\/chats\/bundle$/],
   ["GET", /^\/api\/executions\/[\w-]+$/],
   ["GET", /^\/api\/executions\/(targets|[\w-]+\/(dispatches|workorder|reviews|transcripts))$/],
-  ["POST", /^\/api\/executions\/[\w-]+\/(dispatch|review)$/],
+  ["POST", /^\/api\/executions\/[\w-]+\/(dispatch|review|revise|split)$/],
   ["POST", /^\/api\/executions\/fanout$/],
   ["POST", /^\/api\/(tasks|projects|projects\/pick|projects\/register)$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/(run-agent|context-preview|approval|link-maestro)$/],

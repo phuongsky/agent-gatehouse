@@ -101,6 +101,18 @@ export async function captureExecution(execId: string) {
   return { diffApprovalId, diffHash: result.diffHash, files: result.files };
 }
 
+/** Take a captured result back to 'prepared' so another agent can improve it. The old diff approval is voided. */
+export async function reopenExecution(execId: string) {
+  assertLevel("worktree", "apply");
+  const exec = getExecution(execId);
+  if (exec.status !== "captured") throw new Error("Only a captured execution can be reopened.");
+  if (!exec.worktree_path) throw new Error("Execution has no worktree.");
+  if (new Date(exec.expires_at).getTime() < Date.now()) throw new Error("Execution has expired.");
+  if (exec.diff_approval_id) run("UPDATE approvals SET status='superseded',decided_at=? WHERE id=? AND status IN ('pending','approved')", [now(), exec.diff_approval_id]);
+  run("UPDATE executions SET status='prepared',diff_hash=NULL,diff_text=NULL,diff_approval_id=NULL,updated_at=? WHERE id=?", [now(), execId]);
+  audit("execution.reopened", { id: execId, previousDiffHash: exec.diff_hash, previousApproval: exec.diff_approval_id });
+}
+
 export async function applyExecution(execId: string, confirmDiffHash?: string) {
   assertLevel("apply");
   const exec = getExecution(execId);

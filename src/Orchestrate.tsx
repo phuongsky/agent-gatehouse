@@ -6,13 +6,13 @@ type Target = { id: string; label: string; kind: "cli" | "manual" };
 type Dispatch = { id: string; target: string; mode: string; status: string; output?: string | null; error?: string | null; started_at: string };
 type Review = { id: string; diff_hash: string; provider_id: string; verdict: string; text: string; created_at: string };
 type Transcripts = { enabled: boolean; sessions: Array<{ id: string; source: string; title: string }> };
-export interface ExecLite { id: string; status: string; diff_hash: string | null; worktree_path: string | null }
+export interface ExecLite { id: string; status: string; diff_hash: string | null; worktree_path: string | null; scope_json?: string }
 export interface ProviderLite { id: string; available: boolean }
 
 export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; exec: ExecLite; providers: ProviderLite[]; onChanged: () => void }) {
   const [targets, setTargets] = useState<Target[]>([]); const [allowCli, setAllowCli] = useState(false); const [requireReview, setRequireReview] = useState(false);
   const [target, setTarget] = useState("claude-code");
-  const [chain, setChain] = useState(""); const [autoCapture, setAutoCapture] = useState(true); const [autoReview, setAutoReview] = useState("");
+  const [chain, setChain] = useState(""); const [fixWith, setFixWith] = useState(""); const [split, setSplit] = useState<Record<string, string>>({}); const [reviseWith, setReviseWith] = useState("codex"); const [autoCapture, setAutoCapture] = useState(true); const [autoReview, setAutoReview] = useState("");
   const [dispatches, setDispatches] = useState<Dispatch[]>([]); const [reviews, setReviews] = useState<Review[]>([]);
   const [manual, setManual] = useState<{ worktreePath: string; workOrder: string } | null>(null);
   const [reviewer, setReviewer] = useState(""); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
@@ -31,10 +31,24 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
   async function assign() {
     setBusy(true); setMsg(""); setManual(null);
     try {
-      const r = await call<{ mode: string; worktreePath: string; workOrder?: string; next?: string }>(`/executions/${exec.id}/dispatch`, { method: "POST", body: JSON.stringify({ target, chain: t?.kind === "cli" && chain ? [chain] : undefined, autoCapture, reviewProvider: autoReview || undefined }) });
+      const r = await call<{ mode: string; worktreePath: string; workOrder?: string; next?: string }>(`/executions/${exec.id}/dispatch`, { method: "POST", body: JSON.stringify({ target, chain: t?.kind === "cli" && chain ? [chain] : undefined, autoCapture, reviewProvider: autoReview || undefined, fixWith: autoReview && fixWith ? fixWith : undefined }) });
       if (r.mode === "manual") { setManual({ worktreePath: r.worktreePath, workOrder: r.workOrder ?? "" }); setMsg(r.next ?? ""); } else setMsg(autoCapture ? "Agent(s) queued. The diff is captured automatically when they finish; nothing is approved or merged for you." : "Agent(s) queued. When they finish, press Capture diff.");
       refresh();
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  const scopeFiles: string[] = (() => { try { return (JSON.parse(exec.scope_json ?? "{}") as { files?: string[] }).files ?? []; } catch { return []; } })();
+  async function runSplit() {
+    const by: Record<string, string[]> = {};
+    for (const [file, tgt] of Object.entries(split)) if (tgt) (by[tgt] ??= []).push(file);
+    const assignments = Object.entries(by).map(([target, files]) => ({ target, files }));
+    setBusy(true); setMsg("");
+    try { await call(`/executions/${exec.id}/split`, { method: "POST", body: JSON.stringify({ assignments, autoCapture, reviewProvider: autoReview || undefined, fixWith: autoReview && fixWith ? fixWith : undefined }) }); setMsg("Agents started at the same time, each in its own copy. Their results are merged and the diff captured when all are done."); refresh(); }
+    catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  async function revise() {
+    setBusy(true); setMsg("");
+    try { await call(`/executions/${exec.id}/revise`, { method: "POST", body: JSON.stringify({ target: reviseWith, reviewProvider: reviewer || undefined }) }); setMsg(`${reviseWith} is fixing the reviewer's findings. The current diff approval is voided; a new diff will be captured${reviewer ? " and reviewed again" : ""}.`); refresh(); onChanged(); }
+    catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
   async function review() {
     setBusy(true); setMsg("");
@@ -53,7 +67,12 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
       {t?.kind === "cli" && <div className="inline-form" style={{ flexWrap: "wrap" }}>
         <select value={chain} onChange={e => setChain(e.target.value)} style={{ marginTop: 0, maxWidth: 230 }}><option value="">No second agent</option>{targets.filter(x => x.kind === "cli" && x.id !== target).map(x => <option key={x.id} value={x.id}>then hand over to {x.id}</option>)}</select>
         <select value={autoReview} onChange={e => setAutoReview(e.target.value)} style={{ marginTop: 0, maxWidth: 230 }}><option value="">No automatic review</option>{providers.filter(p => p.available).map(p => <option key={p.id} value={p.id}>auto-review with {p.id}</option>)}</select>
+        {autoReview && <select value={fixWith} onChange={e => setFixWith(e.target.value)} style={{ marginTop: 0, maxWidth: 260 }}><option value="">If it asks for changes: ask me</option>{targets.filter(x => x.kind === "cli").map(x => <option key={x.id} value={x.id}>…let {x.id} fix it automatically</option>)}</select>}
         <label className="ctx-check"><input type="checkbox" checked={autoCapture} onChange={e => setAutoCapture(e.target.checked)}/> Capture diff when done</label></div>}
+      {allowCli && scopeFiles.length > 1 && <details style={{ marginTop: 6 }}><summary>Or: several agents at the same time, each on different files</summary>
+        {scopeFiles.map(f => <div key={f} className="inline-form"><code style={{ flex: 1 }}>{f}</code><select value={split[f] ?? ""} onChange={e => setSplit(p => ({ ...p, [f]: e.target.value }))} style={{ marginTop: 0, maxWidth: 200 }}><option value="">(nobody)</option>{targets.filter(x => x.kind === "cli").map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select></div>)}
+        <button className="primary" disabled={busy || running || new Set(Object.values(split).filter(Boolean)).size < 2} onClick={runSplit}>Run them in parallel</button>
+        <small style={{ display: "block" }}>Each agent works in its own scratch copy and may only change its own files; otherwise the merge is refused. Uses the capture/review options above.</small></details>}
       {t?.kind === "cli" && !allowCli && <small>CLI agents are off. Set HACC_ALLOW_CLI=true in .env and restart.</small>}
     </>}
     {manual && <>
@@ -70,6 +89,10 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
       <small>Pick a provider from a different vendor than the agent that wrote the change. The diff is sent to that provider (secrets are masked first).</small>
       {current.map(r => <details key={r.id} open style={{ marginTop: 6 }}><summary><b>{r.verdict.toUpperCase()}</b> · {r.provider_id}</summary><pre className="diff-view">{r.text}</pre></details>)}
       {!current.length && <small style={{ display: "block", marginTop: 6 }}>No review yet for this exact diff.</small>}
+      {allowCli && current[0] && (current[0].verdict === "changes" || current[0].verdict === "block") && <div className="inline-form">
+        <select value={reviseWith} onChange={e => setReviseWith(e.target.value)} style={{ marginTop: 0 }}>{targets.filter(x => x.kind === "cli").map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select>
+        <button className="primary" disabled={busy || running} onClick={revise}>Let this agent fix the review findings</button>
+        <small>Voids the current diff approval. If a reviewer is selected above it reviews the new diff and repeats, up to the round limit.</small></div>}
     </>}
     {msg && <small className="proj-hint">{msg}</small>}
   </div>;
