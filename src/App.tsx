@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChatHub } from "./ChatHub";
 import { Orchestrate, FanOut } from "./Orchestrate";
+import { RunCard, RunModal } from "./Cockpit";
 import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
 
 const API = "http://127.0.0.1:4317/api";
@@ -78,6 +79,7 @@ export default function App() {
   const [projPathInput, setProjPathInput] = useState("");
   const [approvals, setApprovals] = useState<Approval[]>([]);
   const [executions, setExecutions] = useState<Execution[]>([]);
+  const [cockpitTask, setCockpitTask] = useState<string>("");
   const [executorLevel, setExecutorLevel] = useState<string>("off");
   const [selectedExecId, setSelectedExecId] = useState("");
   const [selectedExec, setSelectedExec] = useState<ExecutionDetail | null>(null);
@@ -265,6 +267,7 @@ export default function App() {
     <main className="main">
       <header id="overview"><div><div className="eyebrow">WORKSPACE / OVERVIEW</div><h1>Agent Gatehouse</h1><p>Coordinate analysis agents before any project execution.</p></div><button className="ghost" onClick={() => void refresh()}><RefreshCw size={15}/> Refresh</button></header>
       <div className="status-line"><span className="green-dot"/>{message}<span className="local-tag">127.0.0.1</span></div>
+      <RunCard call={call} projects={projects} tasks={tasks} onAddProject={() => void addProject()} onOpen={id => { setSelected(id); setCockpitTask(id); void refresh(); }}/>
       <section className="stats">
         <div className="stat"><span>Registered agents</span><b>{agents.length.toString().padStart(2,"0")}</b><small>Role-based specialists</small></div>
         <div className="stat"><span>Configured providers</span><b>{providers.filter(p=>p.available).length.toString().padStart(2,"0")}</b><small>Including demo provider</small></div>
@@ -336,6 +339,7 @@ export default function App() {
           </select>
           <button className="ghost" disabled={busy || !prepareApprovalId} onClick={()=>void prepareExecution()}><FolderGit2 size={15}/> Prepare execution</button>
         </div>
+        {!approvedPlanApprovals.length && <div className="notice"><CircleAlert size={17}/><span>This is the manual panel and nothing is selectable yet because no plan has been approved. The easy way: use <b>Run a task</b> at the top. It creates and approves the plan with you and fills this panel for you.</span></div>}
         <FanOut call={call} providers={providers} approvals={approvedPlanApprovals.map(a=>({ id: a.id, label: `${a.id.slice(0,8)} · ${a.task_id.slice(0,8)}` }))} onDone={()=>setExecutions(x=>[...x])}/>
         {!executions.length ? <div className="empty">No executions yet.</div> : executions.map(x=><article className="result" key={x.id}>
           <div className="result-top"><b>{x.id.slice(0,8)}</b><span className={`run-status ${x.status}`}>{x.status}</span><small>base {x.base_commit.slice(0,7)}{x.group_id ? ` · parallel group ${x.group_id.slice(0,4)}` : ""}</small></div>
@@ -369,5 +373,6 @@ export default function App() {
       </section>}
       <footer>HACC is a local orchestration control plane. Execution requires an approved plan, a captured diff and an explicit apply decision.</footer>
     </main>
+    {cockpitTask && <RunModal call={call} taskId={cockpitTask} onClose={() => setCockpitTask("")} onChanged={() => void refresh()}/>}
   </div>;
 }

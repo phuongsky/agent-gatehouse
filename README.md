@@ -116,6 +116,15 @@ Then restart `npm run dev`. If the IDE extension changed, reinstall the printed 
 | `'tsc' is not recognized` | Dependencies are missing or half-deleted after a failed install. Delete `node_modules`, run `npm install`, then `npm run doctor`. |
 | `agy: flags provided but not defined: -install-extension` | `agy` is the agent CLI. Install the `.vsix` from the IDE (`Ctrl+Shift+P` -> Extensions: Install from VSIX…). |
 
+## Quick start: the "Run a task" card
+
+1. Open the dashboard, pick a project (or **+ Add project…**), describe what you want, press **Run**.
+2. HACC writes a plan (a model reads your project read-only), then a window asks you to **approve the plan and the list of files** the agent may change.
+3. An agent works in an isolated copy (Claude Code or Codex CLI if installed and `HACC_ALLOW_CLI=true`; otherwise you get a work order to paste into your IDE agent: Cline, Roo Code, Antigravity…). A second model reviews the result when one is connected.
+4. You **approve the result**, then **merge** it. HACC never approves or merges for you.
+
+Whenever something is missing (no model key, executor switched off, merging disabled, no project) the window says exactly what to add to `.env`, with a copy button. A question with no code change (analysis) simply ends after the plan. The sections below (Executor, Chat hub, fan-out, split…) are the manual controls for the same machinery.
+
 ## Chat hub (read other agents' conversations)
 
 Gather saved conversations from Claude Code, Codex, Cline, Roo Code, Kilo Code and Antigravity into one list, pick some, and copy them as a single markdown block to paste into another agent.

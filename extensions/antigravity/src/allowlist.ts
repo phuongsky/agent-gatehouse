@@ -7,6 +7,8 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["GET", /^\/api\/executions\/(targets|[\w-]+\/(dispatches|workorder|reviews|transcripts))$/],
   ["POST", /^\/api\/executions\/[\w-]+\/(dispatch|review|revise|split)$/],
   ["POST", /^\/api\/executions\/fanout$/],
+  ["GET", /^\/api\/tasks\/[\w-]+\/autopilot$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/autopilot$/],
   ["POST", /^\/api\/(tasks|projects|projects\/pick|projects\/register)$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/(run-agent|context-preview|approval|link-maestro)$/],
   ["POST", /^\/api\/approvals\/[\w-]+\/decision$/],

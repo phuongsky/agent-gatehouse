@@ -10,7 +10,10 @@ import { previewContext, createTask, runAgent, createApproval, decideApproval } 
 import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
 import { pickFolder } from "./folder-picker.js";
 import { addPickedProject } from "./project-registry.js";
+import { assess, act } from "./autopilot.js";
 import { chatHubEnabled, chatRoots, listSessions, getSession, buildBundle } from "./chat-hub/index.js";
+/** Express 4 does not catch rejected promises: forward them to the JSON error handler instead of crashing the server. */
+const ah = (fn: (req: any, res: any, next: any) => Promise<unknown>) => (req: any, res: any, next: any) => { fn(req, res, next).catch(next); };
 
 export const router = Router();
 const stamp = () => new Date().toISOString();
@@ -36,7 +39,7 @@ router.post("/projects", (req, res) => {
 });
 
 // The native folder dialog opens on the machine running HACC, so only offer it when the server is local.
-router.post("/projects/pick", async (_req, res) => {
+router.post("/projects/pick", ah(async (_req, res) => {
   if (!["127.0.0.1", "localhost", "::1"].includes(config.host)) return res.status(403).json({ error: "Folder dialog is only available when HACC listens on localhost." });
   try {
     const picked = await pickFolder();
@@ -44,7 +47,7 @@ router.post("/projects/pick", async (_req, res) => {
     const added = addPickedProject(picked);
     res.status(added.alreadyRegistered ? 200 : 201).json(added);
   } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
-});
+}));
 
 // Register a project from a path the user typed, pasted or dragged into the dashboard.
 // Same guards as the native dialog: must exist, not a drive root, not the home folder;
@@ -69,11 +72,11 @@ router.post("/tasks/:id/context-preview", (req, res) => {
   try { res.json(previewContext(req.params.id, body.files ?? [], body.autoPick ?? true)); }
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
-router.post("/tasks/:id/run-agent", async (req, res) => {
+router.post("/tasks/:id/run-agent", ah(async (req, res) => {
   const body = z.object({ agentId: z.string(), providerId: z.string(), includeContext: z.boolean().optional(), files: z.array(z.string()).max(20).optional(), autoPick: z.boolean().optional(), agentic: z.boolean().optional() }).parse(req.body);
   try { res.json(await runAgent(req.params.id, body.agentId, body.providerId, { includeContext: body.includeContext, files: body.files, autoPick: body.autoPick, agentic: body.agentic })); }
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
-});
+}));
 router.post("/tasks/:id/approval", (req, res) => {
   const body = z.object({ plan: z.string().min(1), files: z.array(z.string()).default([]) }).parse(req.body);
   const files = body.files.map(assertSafeRelativePath);
@@ -84,6 +87,17 @@ router.post("/approvals/:id/decision", (req, res) => {
   try { res.json(decideApproval(req.params.id, body.approve, body.diffSha256)); }
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
+// "Run" mode: one endpoint that says what is needed next, and one that moves the task along.
+router.get("/tasks/:id/autopilot", (req, res) => { try { res.json(assess(req.params.id)); } catch (e) { res.status(404).json({ error: e instanceof Error ? e.message : String(e) }); } });
+router.post("/tasks/:id/autopilot", ah(async (req, res) => {
+  const body = z.discriminatedUnion("action", [
+    z.object({ action: z.literal("advance"), target: z.string().optional() }), z.object({ action: z.literal("retry") }), z.object({ action: z.literal("replan") }),
+    z.object({ action: z.literal("set-project"), projectId: z.string() }),
+    z.object({ action: z.literal("approve-plan"), files: z.array(z.string()).max(40), target: z.string().optional() }),
+    z.object({ action: z.literal("manual-done") }), z.object({ action: z.literal("approve-diff") }), z.object({ action: z.literal("reject-diff") }),
+    z.object({ action: z.literal("apply"), confirmDiffHash: z.string() }), z.object({ action: z.literal("restart") })]).parse(req.body);
+  try { res.json(await act(req.params.id, body)); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+}));
 router.get("/approvals", (_req, res) => res.json(query("SELECT * FROM approvals ORDER BY created_at DESC")));
 router.get("/audit", (_req, res) => res.json(query("SELECT * FROM audit_events ORDER BY id DESC LIMIT 100")));
 

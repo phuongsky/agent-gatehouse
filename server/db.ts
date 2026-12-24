@@ -19,6 +19,7 @@ export async function initDb() {
     /* v4 */ fs.readFileSync(path.resolve("server/migrations/004-v0.2.3.sql"), "utf8"),
     /* v5 */ fs.readFileSync(path.resolve("server/migrations/005-v0.4.sql"), "utf8"),
     /* v6 */ fs.readFileSync(path.resolve("server/migrations/006-v0.4.1.sql"), "utf8"),
+    /* v7 */ fs.readFileSync(path.resolve("server/migrations/007-v0.5.sql"), "utf8"),
   ];
   const current = Number(query<{ user_version: number }>("PRAGMA user_version")[0]?.user_version ?? 0);
   for (let v = current; v < migrations.length; v++) {

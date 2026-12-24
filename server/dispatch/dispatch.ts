@@ -69,6 +69,7 @@ let active = 0; const waiters: Array<() => void> = [];
 const acquire = async () => { if (active < config.maxParallel) { active++; return; } await new Promise<void>(r => waiters.push(r)); };
 const release = () => { const n = waiters.shift(); if (n) n(); else active--; };
 const busy = new Set<string>();
+export const isBusy = (execId: string) => busy.has(execId);
 
 const record = (execId: string, target: string, mode: string, status: string, output?: string, error?: string) => {
   const id = randomUUID();
