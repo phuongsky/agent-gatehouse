@@ -136,3 +136,10 @@ Flow per task: **plan approval → prepare execution (git worktree) → assign t
 - **Collect**: "Show what the agent said" lists Chat hub sessions whose working directory is the worktree (Claude Code and Codex record it; Cline/Roo do not).
 - **Cross-review**: pick a provider (ideally another vendor) to review the exact captured diff; the verdict is shown before you approve. Set `HACC_REQUIRE_REVIEW=true` to make a review of that diff mandatory.
 - Edits outside the approved file scope are rejected at capture. A worktree is not a process sandbox; see `docs/security.md`.
+
+### Parallel, chained and automatic
+
+- **Parallel (fan-out):** pick an approved plan and up to 4 agents; each gets its own worktree. Compare the candidate diffs and merge one; after that the others are refused because the project HEAD moved. At most `HACC_MAX_PARALLEL` (default 2) agent processes run at once, the rest wait in a queue. Fan-out is the only case where one plan approval backs more than one execution.
+- **Chain (handover):** after the first CLI agent, a second one runs in the same worktree and receives the first one's report plus the diff so far (marked as data, not instructions). Up to 4 agents; a failed step stops the chain.
+- **Automatic capture:** when the last CLI agent finishes, HACC captures the diff for you (on by default, can be switched off). Capturing only creates a pending diff approval. It never approves or merges. Optionally a provider cross-reviews the captured diff straight away.
+- GUI extensions (Cline, Roo Code, Antigravity) cannot be chained or auto-captured; they stay "open the worktree, paste the order, press Capture diff".

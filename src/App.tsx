@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChatHub } from "./ChatHub";
-import { Orchestrate } from "./Orchestrate";
+import { Orchestrate, FanOut } from "./Orchestrate";
 import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
 
 const API = "http://127.0.0.1:4317/api";
@@ -10,7 +10,7 @@ type Task = { id: string; title: string; request: string; status: string; create
 type Project = { id: string; name: string; root_path: string };
 type Run = { id: string; agent_id: string; provider_id: string; status: string; output?: string; error?: string };
 type Approval = { id: string; task_id: string; status: string; decided_at?: string | null };
-type Execution = { id: string; task_id: string; project_id: string; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
+type Execution = { id: string; task_id: string; project_id: string; group_id?: string | null; status: string; base_commit: string; tip_commit: string | null; diff_hash: string | null; created_at: string; updated_at: string; expires_at: string };
 type ExecutionDetail = Execution & { diff_text: string | null; diff_approval_id: string | null; worktree_path: string | null };
 type MaestroSession = { session_ref: string; status: string; source_mtime: string; captured_at: string; preview: string };
 
@@ -336,8 +336,9 @@ export default function App() {
           </select>
           <button className="ghost" disabled={busy || !prepareApprovalId} onClick={()=>void prepareExecution()}><FolderGit2 size={15}/> Prepare execution</button>
         </div>
+        <FanOut call={call} providers={providers} approvals={approvedPlanApprovals.map(a=>({ id: a.id, label: `${a.id.slice(0,8)} · ${a.task_id.slice(0,8)}` }))} onDone={()=>setExecutions(x=>[...x])}/>
         {!executions.length ? <div className="empty">No executions yet.</div> : executions.map(x=><article className="result" key={x.id}>
-          <div className="result-top"><b>{x.id.slice(0,8)}</b><span className={`run-status ${x.status}`}>{x.status}</span><small>base {x.base_commit.slice(0,7)}</small></div>
+          <div className="result-top"><b>{x.id.slice(0,8)}</b><span className={`run-status ${x.status}`}>{x.status}</span><small>base {x.base_commit.slice(0,7)}{x.group_id ? ` · parallel group ${x.group_id.slice(0,4)}` : ""}</small></div>
           <div className="exec-actions">
             <button className="ghost" onClick={()=>setSelectedExecId(x.id)}>View</button>
             {x.status !== "applied" && x.status !== "discarded" && <button className="ghost" disabled={busy} onClick={()=>void captureExec(x.id)}>Capture diff</button>}

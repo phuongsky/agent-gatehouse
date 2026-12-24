@@ -17,6 +17,8 @@ export const config = {
   executorMaxFileBytes: Number(process.env.HACC_EXECUTOR_MAX_FILE_BYTES ?? 500_000),
   /** Max time a headless agent CLI may run in a worktree. */
   dispatchTimeoutMs: Number(process.env.HACC_DISPATCH_TIMEOUT_MS ?? 600_000),
+  /** How many headless agents may run at the same time (others wait in a queue). */
+  maxParallel: Math.max(1, Number(process.env.HACC_MAX_PARALLEL ?? 2)),
   /** When true, a diff cannot be approved until a cross-review of that exact diff exists. */
   requireReview: process.env.HACC_REQUIRE_REVIEW === "true",
   maestroStateDir: process.env.HACC_MAESTRO_STATE_DIR ?? "",

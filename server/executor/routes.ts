@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { query } from "../db.js";
 import { requireToken } from "../auth.js";
-import { startDispatch, listDispatches, buildWorkOrder } from "../dispatch/dispatch.js";
+import { startDispatch, fanOut, listDispatches, buildWorkOrder } from "../dispatch/dispatch.js";
 import { reviewExecution, listReviews } from "../dispatch/review.js";
 import { TARGETS } from "../dispatch/targets.js";
 import { chatHubEnabled, listSessions } from "../chat-hub/index.js";
@@ -15,7 +15,7 @@ executorRouter.use(requireToken);
 const errorOf = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 executorRouter.get("/", (_req, res) =>
-  res.json(query("SELECT id,task_id,project_id,status,base_commit,tip_commit,diff_hash,created_at,updated_at,expires_at FROM executions ORDER BY created_at DESC")));
+  res.json(query("SELECT id,task_id,project_id,group_id,status,base_commit,tip_commit,diff_hash,created_at,updated_at,expires_at FROM executions ORDER BY created_at DESC")));
 
 executorRouter.get("/targets", (_req, res) => res.json({ allowCli: config.allowCli, requireReview: config.requireReview, targets: TARGETS.map(t => ({ id: t.id, label: t.label, kind: t.kind })) }));
 
@@ -53,9 +53,13 @@ executorRouter.post("/:id/discard", async (req, res) => {
 
 // ---- Orchestration: hand the work to an agent, collect, cross-review ----
 executorRouter.post("/:id/dispatch", (req, res) => {
-  const body = z.object({ target: z.string().min(1) }).parse(req.body);
-  try { res.status(202).json(startDispatch(req.params.id!, body.target)); }
+  const body = z.object({ target: z.string().min(1), chain: z.array(z.string()).max(3).optional(), autoCapture: z.boolean().optional(), reviewProvider: z.string().optional() }).parse(req.body);
+  try { res.status(202).json(startDispatch(req.params.id!, body.target, { chain: body.chain, autoCapture: body.autoCapture, reviewProvider: body.reviewProvider })); }
   catch (e) { res.status(400).json({ error: errorOf(e) }); }
+});
+executorRouter.post("/fanout", async (req, res) => {
+  const body = z.object({ approvalId: z.string().min(1), targets: z.array(z.string()).min(1).max(4), chain: z.array(z.string()).max(3).optional(), autoCapture: z.boolean().optional(), reviewProvider: z.string().optional() }).parse(req.body);
+  try { res.status(202).json(await fanOut(body.approvalId, body.targets, body)); } catch (e) { res.status(400).json({ error: errorOf(e) }); }
 });
 executorRouter.get("/:id/dispatches", (req, res) => res.json(listDispatches(req.params.id!)));
 executorRouter.get("/:id/workorder", (req, res) => {

@@ -35,15 +35,29 @@ const assertLevel = (...allowed: Array<typeof config.executorLevel>) => {
   }
 };
 
-export async function createExecution(approvalId: string) {
+const creating = new Set<string>();
+export async function createExecution(approvalId: string, opts: { groupId?: string } = {}) {
   assertLevel("dry-run", "worktree", "apply");
+  if (creating.has(approvalId)) throw new Error("This approval is already being used by an execution.");
+  creating.add(approvalId);
+  try {
+    return await createExecutionInner(approvalId, opts);
+  } finally {
+    creating.delete(approvalId);
+  }
+}
+
+async function createExecutionInner(approvalId: string, opts: { groupId?: string } = {}) {
   const approval = query<any>("SELECT * FROM approvals WHERE id=?", [approvalId])[0];
   if (!approval) throw new Error("Approval not found.");
   if ((approval.kind ?? "plan") !== "plan" || JSON.parse(approval.scope_json || "{}").mode === "diff") {
     throw new Error("Approval is not a plan approval.");
   }
   if (approval.status !== "approved") throw new Error("Approval must be approved before preparing an execution.");
-  if (query("SELECT id FROM executions WHERE plan_approval_id=?", [approvalId]).length) {
+  // One plan approval normally backs exactly one execution. A fan-out group may share it, but only
+  // within that group: every existing execution for this approval must belong to the same groupId.
+  const existing = query<{ group_id: string | null }>("SELECT group_id FROM executions WHERE plan_approval_id=?", [approvalId]);
+  if (existing.length && (!opts.groupId || !existing.every(e => e.group_id === opts.groupId))) {
     throw new Error("This approval is already used by an execution.");
   }
   const task = query<any>("SELECT * FROM tasks WHERE id=?", [approval.task_id])[0];
@@ -62,10 +76,10 @@ export async function createExecution(approvalId: string) {
   if (config.executorLevel !== "dry-run") {
     worktreePath = await createWorktree(project.root_path, config.dataDir, id, baseCommit);
   }
-  run(`INSERT INTO executions(id,task_id,project_id,plan_approval_id,base_commit,scope_json,status,worktree_path,created_at,updated_at,expires_at)
-       VALUES(?,?,?,?,?,?,?,?,?,?,?)`,
+  run(`INSERT INTO executions(id,task_id,project_id,plan_approval_id,base_commit,scope_json,status,worktree_path,created_at,updated_at,expires_at,group_id)
+       VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
     [id, task.id, project.id, approvalId, baseCommit, approval.scope_json, "prepared",
-     worktreePath, now(), now(), new Date(Date.now() + EXEC_TTL_MS).toISOString()]);
+     worktreePath, now(), now(), new Date(Date.now() + EXEC_TTL_MS).toISOString(), opts.groupId ?? null]);
   audit("execution.prepared", { id, taskId: task.id, projectId: project.id, baseCommit, files: scope.files });
   return { id, status: "prepared", worktreePath };
 }

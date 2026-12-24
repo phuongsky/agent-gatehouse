@@ -12,6 +12,7 @@ export interface ProviderLite { id: string; available: boolean }
 export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; exec: ExecLite; providers: ProviderLite[]; onChanged: () => void }) {
   const [targets, setTargets] = useState<Target[]>([]); const [allowCli, setAllowCli] = useState(false); const [requireReview, setRequireReview] = useState(false);
   const [target, setTarget] = useState("claude-code");
+  const [chain, setChain] = useState(""); const [autoCapture, setAutoCapture] = useState(true); const [autoReview, setAutoReview] = useState("");
   const [dispatches, setDispatches] = useState<Dispatch[]>([]); const [reviews, setReviews] = useState<Review[]>([]);
   const [manual, setManual] = useState<{ worktreePath: string; workOrder: string } | null>(null);
   const [reviewer, setReviewer] = useState(""); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
@@ -30,8 +31,8 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
   async function assign() {
     setBusy(true); setMsg(""); setManual(null);
     try {
-      const r = await call<{ mode: string; worktreePath: string; workOrder?: string; next?: string }>(`/executions/${exec.id}/dispatch`, { method: "POST", body: JSON.stringify({ target }) });
-      if (r.mode === "manual") { setManual({ worktreePath: r.worktreePath, workOrder: r.workOrder ?? "" }); setMsg(r.next ?? ""); } else setMsg("Agent started in the worktree. When it finishes, press Capture diff.");
+      const r = await call<{ mode: string; worktreePath: string; workOrder?: string; next?: string }>(`/executions/${exec.id}/dispatch`, { method: "POST", body: JSON.stringify({ target, chain: t?.kind === "cli" && chain ? [chain] : undefined, autoCapture, reviewProvider: autoReview || undefined }) });
+      if (r.mode === "manual") { setManual({ worktreePath: r.worktreePath, workOrder: r.workOrder ?? "" }); setMsg(r.next ?? ""); } else setMsg(autoCapture ? "Agent(s) queued. The diff is captured automatically when they finish; nothing is approved or merged for you." : "Agent(s) queued. When they finish, press Capture diff.");
       refresh();
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
@@ -49,13 +50,17 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
     {prepared && <>
       <div className="inline-form"><select value={target} onChange={e => setTarget(e.target.value)} style={{ marginTop: 0 }}>{targets.map(x => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         <button className="primary" disabled={busy || running || (t?.kind === "cli" && !allowCli)} onClick={assign}>{t?.kind === "cli" ? "Run agent" : "Prepare work order"}</button></div>
+      {t?.kind === "cli" && <div className="inline-form" style={{ flexWrap: "wrap" }}>
+        <select value={chain} onChange={e => setChain(e.target.value)} style={{ marginTop: 0, maxWidth: 230 }}><option value="">No second agent</option>{targets.filter(x => x.kind === "cli" && x.id !== target).map(x => <option key={x.id} value={x.id}>then hand over to {x.id}</option>)}</select>
+        <select value={autoReview} onChange={e => setAutoReview(e.target.value)} style={{ marginTop: 0, maxWidth: 230 }}><option value="">No automatic review</option>{providers.filter(p => p.available).map(p => <option key={p.id} value={p.id}>auto-review with {p.id}</option>)}</select>
+        <label className="ctx-check"><input type="checkbox" checked={autoCapture} onChange={e => setAutoCapture(e.target.checked)}/> Capture diff when done</label></div>}
       {t?.kind === "cli" && !allowCli && <small>CLI agents are off. Set HACC_ALLOW_CLI=true in .env and restart.</small>}
     </>}
     {manual && <>
       <small>Open this folder in your IDE: <code>{manual.worktreePath}</code></small>
       <textarea readOnly rows={8} value={manual.workOrder} onFocus={e => e.currentTarget.select()}/>
     </>}
-    {dispatches.slice(0, 3).map(d => <small key={d.id} style={{ display: "block", marginTop: 6 }}>{d.target} · {d.status}{d.error ? ` · ${d.error}` : ""}{d.output ? ` — ${d.output.replace(/\s+/g, " ").slice(-160)}` : ""}</small>)}
+    {dispatches.slice(0, 6).map(d => <small key={d.id} style={{ display: "block", marginTop: 6 }}>{d.target} · {d.status}{d.error ? ` · ${d.error}` : ""}{d.output ? ` — ${d.output.replace(/\s+/g, " ").slice(-160)}` : ""}</small>)}
     {(prepared || captured) && <div><button className="ghost" style={{ marginTop: 8 }} onClick={loadTranscripts}>Show what the agent said (Chat hub)</button>
       {tr && (!tr.enabled ? <small>Chat hub is off (HACC_CHAT_HUB=on).</small> : tr.sessions.length ? tr.sessions.map(s => <small key={s.id} style={{ display: "block" }}>{s.source}: {s.title}</small>) : <small>No session found for this worktree yet (Claude Code/Codex only; Cline/Roo don't record the folder).</small>)}</div>}
     {captured && <>
@@ -66,6 +71,30 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
       {current.map(r => <details key={r.id} open style={{ marginTop: 6 }}><summary><b>{r.verdict.toUpperCase()}</b> · {r.provider_id}</summary><pre className="diff-view">{r.text}</pre></details>)}
       {!current.length && <small style={{ display: "block", marginTop: 6 }}>No review yet for this exact diff.</small>}
     </>}
+    {msg && <small className="proj-hint">{msg}</small>}
+  </div>;
+}
+
+/** Same approved plan, several agents, one worktree each. Compare the candidate diffs, merge at most one. */
+export function FanOut({ call, approvals, providers, onDone }: { call: Call; approvals: Array<{ id: string; label: string }>; providers: ProviderLite[]; onDone: () => void }) {
+  const [targets, setTargets] = useState<Target[]>([]); const [allowCli, setAllowCli] = useState(false);
+  const [approvalId, setApprovalId] = useState(""); const [picked, setPicked] = useState<string[]>([]); const [review, setReview] = useState(""); const [msg, setMsg] = useState(""); const [busy, setBusy] = useState(false);
+  useEffect(() => { void call<{ allowCli: boolean; targets: Target[] }>("/executions/targets").then(r => { setTargets(r.targets); setAllowCli(r.allowCli); }).catch(() => undefined); }, []);
+  const toggle = (id: string) => setPicked(p => p.includes(id) ? p.filter(x => x !== id) : p.length < 4 ? [...p, id] : p);
+  async function go() {
+    setBusy(true); setMsg("");
+    try {
+      const r = await call<{ executions: Array<{ executionId?: string; target: string; error?: string; mode?: string }> }>("/executions/fanout", { method: "POST", body: JSON.stringify({ approvalId, targets: picked, reviewProvider: review || undefined }) });
+      setMsg(r.executions.map(e => `${e.target}: ${e.error ?? (e.mode === "manual" ? "work order ready (open it from the execution)" : "queued")}`).join(" · ")); onDone();
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
+  }
+  return <div className="ctx-box">
+    <b style={{ fontSize: 12 }}><Bot size={14}/> Run several agents in parallel on one approved plan</b>
+    <select value={approvalId} onChange={e => setApprovalId(e.target.value)}><option value="">Select an approved plan…</option>{approvals.map(a => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
+    <div className="add-project-row">{targets.map(x => <label key={x.id} className="ctx-check"><input type="checkbox" checked={picked.includes(x.id)} disabled={x.kind === "cli" && !allowCli} onChange={() => toggle(x.id)}/> {x.label}</label>)}</div>
+    <div className="inline-form"><select value={review} onChange={e => setReview(e.target.value)} style={{ marginTop: 0 }}><option value="">No automatic review</option>{providers.filter(p => p.available).map(p => <option key={p.id} value={p.id}>auto-review with {p.id}</option>)}</select>
+      <button className="primary" disabled={busy || !approvalId || !picked.length} onClick={go}>Start {picked.length || ""} in parallel</button></div>
+    <small className="proj-hint">Each agent gets its own worktree. Only one candidate can be merged; once it is applied the others are refused. {!allowCli && "CLI agents are off (HACC_ALLOW_CLI=true to enable)."}</small>
     {msg && <small className="proj-hint">{msg}</small>}
   </div>;
 }
