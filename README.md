@@ -126,3 +126,13 @@ Gather saved conversations from Claude Code, Codex, Cline, Roo Code, Kilo Code a
 - **Antigravity:** only its markdown plans/tasks/walkthroughs are read; the raw chat is binary protobuf with no public format.
 - Claude Code deletes transcripts after 30 days by default (`cleanupPeriodDays`), so old chats may already be gone.
 - Formats are not formally specified and can change between versions; unreadable files are skipped.
+
+## Orchestration: assign work, collect, cross-review
+
+Flow per task: **plan approval → prepare execution (git worktree) → assign to an agent → capture diff → cross-review by another agent → you approve the diff → apply (separate action)**. Agents never write your main tree.
+
+- **Assign to a headless CLI** (Claude Code, Codex): needs `HACC_EXECUTOR=worktree|apply` and `HACC_ALLOW_CLI=true`. HACC starts the CLI inside the worktree, sends the work order through stdin, enforces a timeout, and stores the (redacted) output. Claude Code runs with file tools only (no Bash); Codex runs with `--sandbox workspace-write`. These flags follow each tool's documented non-interactive mode but were not verified against every installed version.
+- **Assign to a GUI extension** (Cline, Roo Code, Kilo Code, Antigravity, anything else): extensions have no API for outside control, so HACC prepares the work order and the worktree folder; open that folder in the IDE, paste the order, let the agent edit, then press **Capture diff**. HACC sees any tool's edits because it reads the worktree, not the tool.
+- **Collect**: "Show what the agent said" lists Chat hub sessions whose working directory is the worktree (Claude Code and Codex record it; Cline/Roo do not).
+- **Cross-review**: pick a provider (ideally another vendor) to review the exact captured diff; the verdict is shown before you approve. Set `HACC_REQUIRE_REVIEW=true` to make a review of that diff mandatory.
+- Edits outside the approved file scope are rejected at capture. A worktree is not a process sandbox; see `docs/security.md`.

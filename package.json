@@ -1,6 +1,6 @@
 {
   "name": "agent-gatehouse",
-  "version": "0.2.8",
+  "version": "0.4.0",
   "private": false,
   "description": "Local-first dashboard to orchestrate Claude, GPT and CLI coding agents - analysis first, human approval and audit trail before anything touches your code.",
   "keywords": [

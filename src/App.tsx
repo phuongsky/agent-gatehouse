@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { ChatHub } from "./ChatHub";
+import { Orchestrate } from "./Orchestrate";
 import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
 
 const API = "http://127.0.0.1:4317/api";
@@ -353,6 +354,7 @@ export default function App() {
               <button className="ghost" disabled={busy} onClick={()=>void decideDiff(selectedExec, false)}><CircleAlert size={15}/> Reject diff</button>
             </div>
           </> : <div className="empty">No diff captured yet. Run "Capture diff" after editing files in the worktree.</div>}
+          {(selectedExec.status === "prepared" || selectedExec.status === "captured") && <Orchestrate call={call} exec={selectedExec} providers={providers} onChanged={()=>setExecutions(x=>[...x])}/>}
         </article>}
       </section>}
       {maestroOn && <section className="panel results" id="maestro">

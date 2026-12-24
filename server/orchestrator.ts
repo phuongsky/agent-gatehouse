@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { run, query } from "./db.js";
+import { config } from "./config.js";
 import { getProvider } from "./providers/index.js";
 import { agents, systemPrompt } from "./agents/definitions.js";
 import { buildProjectContext } from "./project-context.js";
@@ -90,6 +91,10 @@ export function decideApproval(id: string, approve: boolean, diffSha256?: string
   if (item.status !== "pending") throw new Error("Approval is no longer pending.");
   if (approve && item.kind === "diff" && diffSha256 !== item.plan_hash) {
     throw new Error("Approving a diff requires diffSha256 equal to the captured diff hash.");
+  }
+  if (approve && item.kind === "diff" && config.requireReview) {
+    const rev = query("SELECT r.id FROM reviews r JOIN executions e ON e.id=r.execution_id WHERE e.diff_approval_id=? AND r.diff_hash=?", [id, item.plan_hash]);
+    if (!rev.length) throw new Error("HACC_REQUIRE_REVIEW is on: run a cross-review of this exact diff before approving it.");
   }
   run("UPDATE approvals SET status=?,decided_at=? WHERE id=?", [approve ? "approved" : "rejected", now(), id]);
   audit(approve ? "approval.approved" : "approval.rejected", { id, planHash: item.plan_hash });

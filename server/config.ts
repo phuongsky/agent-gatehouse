@@ -15,6 +15,10 @@ export const config = {
     ? process.env.HACC_EXECUTOR : "off") as "off" | "dry-run" | "worktree" | "apply",
   executorMaxOperations: Number(process.env.HACC_EXECUTOR_MAX_OPERATIONS ?? 50),
   executorMaxFileBytes: Number(process.env.HACC_EXECUTOR_MAX_FILE_BYTES ?? 500_000),
+  /** Max time a headless agent CLI may run in a worktree. */
+  dispatchTimeoutMs: Number(process.env.HACC_DISPATCH_TIMEOUT_MS ?? 600_000),
+  /** When true, a diff cannot be approved until a cross-review of that exact diff exists. */
+  requireReview: process.env.HACC_REQUIRE_REVIEW === "true",
   maestroStateDir: process.env.HACC_MAESTRO_STATE_DIR ?? "",
   maestroAllowedRoots: list(process.env.HACC_ALLOWED_MAESTRO_ROOTS),
   openai: {

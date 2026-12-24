@@ -7,8 +7,10 @@ import { initDb } from "./db.js";
 import { router } from "./routes.js";
 import { getToken, requireToken, writeTokenFile } from "./auth.js";
 import { isCrossSiteRequest } from "./security.js";
+import { failOrphanDispatches } from "./dispatch/dispatch.js";
 
 await initDb();
+failOrphanDispatches();
 writeTokenFile();
 const app = express();
 app.disable("x-powered-by");
