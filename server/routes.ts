@@ -12,6 +12,7 @@ import { pickFolder } from "./folder-picker.js";
 import { addPickedProject } from "./project-registry.js";
 import { assess, act } from "./autopilot.js";
 import { createHandoff } from "./handoff.js";
+import { taskMarkdown, runMarkdown, saveMarkdown, exportsDir, assertSaveFolder } from "./export.js";
 import { chatHubEnabled, chatRoots, listSessions, getSession, buildBundle } from "./chat-hub/index.js";
 /** Express 4 does not catch rejected promises: forward them to the JSON error handler instead of crashing the server. */
 const ah = (fn: (req: any, res: any, next: any) => Promise<unknown>) => (req: any, res: any, next: any) => { fn(req, res, next).catch(next); };
@@ -93,6 +94,40 @@ router.post("/tasks/:id/handoff", (req, res) => {
   const body = z.object({ runId: z.string().optional(), items: z.array(z.object({ title: z.string().max(120).optional(), instruction: z.string().max(6000).optional(), excerpt: z.string().max(30000).optional(), target: z.string().optional(), files: z.array(z.string()).max(40).optional(), skipPlan: z.boolean().optional() })).min(1).max(8) }).parse(req.body);
   try { res.json(createHandoff(req.params.id, body.runId, body.items)); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
+// ---- Export to Markdown. Building is read-only; saving only creates new .md files in a folder the user chose. ----
+const isLocal = () => ["127.0.0.1", "localhost", "::1"].includes(config.host);
+router.get("/tasks/:id/export", (req, res) => {
+  try {
+    const runs = typeof req.query.runs === "string" && req.query.runs ? req.query.runs.split(",").slice(0, 50) : undefined;
+    res.json(taskMarkdown(req.params.id, { runIds: runs, includeDiff: req.query.diff === "1" }));
+  } catch (e) { res.status(404).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.get("/tasks/:id/runs/:runId/export", (req, res) => {
+  try { res.json(runMarkdown(req.params.id, req.params.runId)); }
+  catch (e) { res.status(404).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.get("/export/info", (_req, res) => res.json({ exportsDir: exportsDir(), canPickFolder: isLocal() }));
+router.post("/export/save", (req, res) => {
+  const body = z.object({
+    files: z.array(z.object({ name: z.string().min(1).max(200), markdown: z.string().min(1).max(3_000_000) })).min(1).max(20),
+    dest: z.discriminatedUnion("kind", [z.object({ kind: z.literal("exports") }), z.object({ kind: z.literal("folder"), dir: z.string().min(1).max(500) })])
+  }).parse(req.body);
+  if (body.dest.kind === "folder" && !isLocal()) return res.status(403).json({ error: "Saving to a folder is only available when HACC listens on localhost." });
+  try {
+    const saved = saveMarkdown(body.files, body.dest);
+    run("INSERT INTO audit_events(event_type,actor,details_json,created_at) VALUES(?,?,?,?)", ["export.saved", "user", JSON.stringify({ files: saved.map(s => s.path) }), stamp()]);
+    res.status(201).json({ saved });
+  } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.post("/export/pick-folder", ah(async (_req, res) => {
+  if (!isLocal()) return res.status(403).json({ error: "Folder dialog is only available when HACC listens on localhost." });
+  try {
+    const picked = await pickFolder();
+    if (!picked) return res.json({ cancelled: true });
+    res.json({ path: assertSaveFolder(picked) });
+  } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+}));
+
 router.get("/tasks/:id/autopilot", (req, res) => { try { res.json(assess(req.params.id)); } catch (e) { res.status(404).json({ error: e instanceof Error ? e.message : String(e) }); } });
 router.post("/tasks/:id/autopilot", ah(async (req, res) => {
   const body = z.discriminatedUnion("action", [

@@ -3,6 +3,7 @@ import { ChatHub } from "./ChatHub";
 import { Orchestrate, FanOut } from "./Orchestrate";
 import { RunCard, RunModal } from "./Cockpit";
 import { HandoffModal } from "./Handoff";
+import { ExportModal, type ExportFile } from "./Export";
 import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
 
 const API = "http://127.0.0.1:4317/api";
@@ -82,6 +83,8 @@ export default function App() {
   const [executions, setExecutions] = useState<Execution[]>([]);
   const [cockpitTask, setCockpitTask] = useState<string>("");
   const [handoffRun, setHandoffRun] = useState<Run | null>(null);
+  const [exportReq, setExportReq] = useState<{ title: string; load: (diff: boolean) => Promise<ExportFile[]>; offerDiff?: boolean } | null>(null);
+  const exportMd = (path: string) => async (diff = false): Promise<ExportFile[]> => { const r = await call<{ markdown: string; suggestedName: string }>(`${path}${diff ? (path.includes("?") ? "&" : "?") + "diff=1" : ""}`); return [{ name: r.suggestedName, markdown: r.markdown }]; };
   const [executorLevel, setExecutorLevel] = useState<string>("off");
   const [selectedExecId, setSelectedExecId] = useState("");
   const [selectedExec, setSelectedExec] = useState<ExecutionDetail | null>(null);
@@ -329,8 +332,8 @@ export default function App() {
       </div>
       <ChatHub call={call}/>
       <section className="panel results" id="results">
-        <div className="panel-head"><div><h2>Agent results</h2><p>{selectedTask ? `Task: ${selectedTask.title} · Project: ${projectName(selectedTask.project_id)}` : "Select or create a task"}</p></div><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div>
-        {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small>{r.output && r.status === "completed" && <button className="ghost" style={{ marginLeft: "auto" }} onClick={() => setHandoffRun(r)}>Hand off…</button>}</div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
+        <div className="panel-head"><div><h2>Agent results</h2><p>{selectedTask ? `Task: ${selectedTask.title} · Project: ${projectName(selectedTask.project_id)}` : "Select or create a task"}</p></div><div className="inline-form"><button className="ghost" disabled={!selected} onClick={()=>selected && setExportReq({ title: `Whole task: ${selectedTask?.title ?? ""}`, load: exportMd(`/tasks/${selected}/export`), offerDiff: true })}>Export task .md</button><button className="ghost" disabled={!runs.length} onClick={()=>void approvePlan()}><CheckCircle2 size={15}/> Record plan approval</button></div></div>
+        {!runs.length ? <div className="empty">No agent runs yet.</div> : runs.map(r=><article className="result" key={r.id}><div className="result-top"><b>{r.agent_id}</b><span className={`run-status ${r.status}`}>{r.status}</span><small>{r.provider_id}</small>{r.output && r.status === "completed" && <button className="ghost" style={{ marginLeft: "auto" }} onClick={() => setHandoffRun(r)}>Hand off…</button>}{r.status !== "running" && (r.output || r.error) && <button className="ghost" style={r.output && r.status === "completed" ? undefined : { marginLeft: "auto" }} onClick={() => selected && setExportReq({ title: `${r.agent_id} result`, load: exportMd(`/tasks/${selected}/runs/${r.id}/export`) })}>Export .md</button>}</div><pre>{r.output ?? r.error ?? "No output"}</pre></article>)}
       </section>
       {executorLevel !== "off" && <section className="panel results" id="executor">
         <div className="panel-head"><div><h2>Controlled executor</h2><p>Worktree-isolated executions. Nothing touches the project tree until an approved diff is applied.</p></div><span className="pill">{executorLevel}</span></div>
@@ -375,6 +378,7 @@ export default function App() {
       </section>}
       <footer>HACC is a local orchestration control plane. Execution requires an approved plan, a captured diff and an explicit apply decision.</footer>
     </main>
+    {exportReq && <ExportModal call={call} title={exportReq.title} load={exportReq.load} offerDiff={exportReq.offerDiff} onClose={() => setExportReq(null)}/>}
     {handoffRun && selected && <HandoffModal call={call} taskId={selected} run={handoffRun} onClose={() => setHandoffRun(null)} onOpenTask={id => { void refresh(); setSelected(id); setCockpitTask(id); }}/>}
     {cockpitTask && <RunModal call={call} taskId={cockpitTask} onClose={() => setCockpitTask("")} onChanged={() => void refresh()}/>}
   </div>;

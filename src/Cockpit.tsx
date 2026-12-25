@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { ExportModal } from "./Export";
 import { Play, X, CheckCircle2, CircleAlert, Loader2, Copy } from "lucide-react";
 
 type Call = <T>(url: string, init?: RequestInit) => Promise<T>;
@@ -46,6 +47,7 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
   const [a, setA] = useState<Assessment | null>(null); const [err, setErr] = useState(""); const [acting, setActing] = useState(false);
   const [sel, setSel] = useState<string[]>([]); const [extra, setExtra] = useState(""); const [agent, setAgent] = useState("auto"); const [instr, setInstr] = useState(""); const [projectId, setProjectId] = useState("");
   const lastStage = useRef("");
+  const [exporting, setExporting] = useState(false);
 
   const load = () => call<Assessment>(`/tasks/${taskId}/autopilot`).then(setA).catch(e => setErr(e instanceof Error ? e.message : String(e)));
   useEffect(() => { void load(); const h = setInterval(() => void load(), 2000); return () => clearInterval(h); }, [taskId]);
@@ -71,7 +73,7 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
     <select value={agent} onChange={e => setAgent(e.target.value)} style={{ marginTop: 0, maxWidth: 330 }}>{AGENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
 
   return <Backdrop onClose={onClose}>
-    <div className="modal-head"><div><b>{a.title}</b>{a.detail && <small>{a.detail}</small>}</div><button className="ghost" onClick={onClose} aria-label="Close"><X size={15}/></button></div>
+    <div className="modal-head"><div><b>{a.title}</b>{a.detail && <small>{a.detail}</small>}</div><span style={{ display: "flex", gap: 6 }}><button className="ghost" onClick={() => setExporting(true)}>Export .md</button><button className="ghost" onClick={onClose} aria-label="Close"><X size={15}/></button></span></div>
     <ol className="stepper">{a.steps.map((s, i) => <li key={s} className={i < a.step ? "done" : i === a.step ? "now" : ""}>{s}</li>)}</ol>
     <div className="modal-body">
       {a.parent && <small>Follow-up to: <b>{a.parent.title}</b></small>}
@@ -122,7 +124,7 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
       {(st === "done" || st === "analysis-done") && <div className="modal-actions"><button className="primary" onClick={onClose}>Close</button></div>}
       {!!a.dispatches?.length && <details><summary>Activity</summary>{a.dispatches.map((d, i) => <small key={i} style={{ display: "block" }}>{d.target}: {d.status}{d.error ? ` · ${d.error}` : ""}</small>)}</details>}
     </div>
-  </Backdrop>;
+  {exporting && <ExportModal call={call} title="This whole task (request, results, approvals, executions)" offerDiff onClose={() => setExporting(false)} load={async d => { const r = await call<{ markdown: string; suggestedName: string }>(`/tasks/${taskId}/export${d ? "?diff=1" : ""}`); return [{ name: r.suggestedName, markdown: r.markdown }]; }}/>}</Backdrop>;
 }
 
 function Backdrop({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {

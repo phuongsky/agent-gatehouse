@@ -168,3 +168,12 @@ In **Agent results**, press **Hand off…** on a finished result:
 - Each piece becomes a **separate follow-up task** that goes through Run mode with its own approvals. Nothing runs until you open it and approve its plan. The excerpt is passed to the agent as background data wrapped in tags; your instruction is the authoritative part. Secrets in excerpts are masked.
 - If two pieces list the same file you get a warning: each piece has its own isolated copy, but only one change to a file can be merged.
 - At the plan approval window you can also type **extra instructions** for the agent. They are added to its work order; they cannot widen the approved file list.
+
+## Export to Markdown (.md)
+
+Every result, task and Hand-off piece can be saved as a `.md` file.
+
+- **Where the button is:** "Export .md" on each agent result, "Export task .md" in the results header, in the Run popup header, in Hand off ("Export pieces as .md") and under a Chat hub bundle.
+- **What a task export contains:** request, agent results, approvals, executions (status, base commit, diff hash, allowed files), reviews. Code diffs are included only if you tick "Include code diffs" (each capped at 60,000 characters).
+- **Where it goes (your choice):** the HACC exports folder (`data/exports`), a folder you pick or paste (the folder dialog only appears when HACC listens on localhost), a browser download (may be blocked inside the Antigravity/VS Code panel), or the clipboard.
+- **Safety:** exports never overwrite (a taken name becomes `name (2).md`), file names are reduced to letters, digits, spaces and `. _ -`, folders such as a drive root, your home folder, `.git`, `.ssh`, `node_modules` and system folders are refused, text that looks like an API key or token is masked, and each file is limited to 2 MB. Exporting reads the database and writes only new `.md` files; it never touches a project's source.

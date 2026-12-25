@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { splitSections } from "./split-sections";
+import { ExportModal } from "./Export";
 import { X, Scissors, TextSelect, Plus, Trash2 } from "lucide-react";
 
 type Call = <T>(url: string, init?: RequestInit) => Promise<T>;
@@ -10,6 +11,7 @@ const blank = (): Item => ({ instruction: "", excerpt: "", target: "auto", files
 export function HandoffModal({ call, taskId, run, onClose, onOpenTask }: { call: Call; taskId: string; run: { id: string; agent_id: string; output?: string }; onClose: () => void; onOpenTask: (id: string) => void }) {
   const [items, setItems] = useState<Item[]>([]); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<{ children: Array<{ taskId: string; title: string }>; warnings: string[] } | null>(null);
+  const [exporting, setExporting] = useState(false);
   const pre = useRef<HTMLPreElement>(null);
   const text = run.output ?? "";
   const patch = (i: number, p: Partial<Item>) => setItems(xs => xs.map((x, k) => (k === i ? { ...x, ...p } : x)));
@@ -34,7 +36,7 @@ export function HandoffModal({ call, taskId, run, onClose, onOpenTask }: { call:
     } catch (e) { setErr(e instanceof Error ? e.message : String(e)); } finally { setBusy(false); }
   }
 
-  return <div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className="modal" role="dialog" aria-modal="true" style={{ width: "min(980px,100%)" }}>
+  return <><div className="modal-backdrop" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}><div className="modal" role="dialog" aria-modal="true" style={{ width: "min(980px,100%)" }}>
     <div className="modal-head"><div><b>Hand this result to the next agent(s)</b><small>Pick the part you want, add your own instruction, choose who does it. Each piece becomes its own task with its own approvals.</small></div><button className="ghost" onClick={onClose} aria-label="Close"><X size={15}/></button></div>
     <div className="modal-body">
       {done ? <>
@@ -60,7 +62,12 @@ export function HandoffModal({ call, taskId, run, onClose, onOpenTask }: { call:
             <label className="ctx-check"><input type="checkbox" checked={x.skipPlan} onChange={e => patch(i, { skipPlan: e.target.checked })}/> Use this text as the plan (skip AI planning)</label>
           </div>
         </div>)}
-        <div className="modal-actions"><button className="primary" disabled={busy || !items.length} onClick={() => void send()}>Create {items.length || ""} follow-up task{items.length === 1 ? "" : "s"}</button></div>
+        <div className="modal-actions"><button className="ghost" disabled={!items.length} onClick={() => setExporting(true)}>Export pieces as .md</button><button className="primary" disabled={busy || !items.length} onClick={() => void send()}>Create {items.length || ""} follow-up task{items.length === 1 ? "" : "s"}</button></div>
       </>}
-    </div></div></div>;
+    </div></div></div>
+    {exporting && <ExportModal call={call} title={`${items.length} piece(s) from ${run.agent_id}'s result`} onClose={() => setExporting(false)} load={async () => items.map((x, i) => ({
+      name: `Piece ${i + 1} - ${(x.instruction || x.excerpt).split(/\r?\n/).find(l => l.trim())?.slice(0, 40) ?? "piece"}`,
+      markdown: [`# Piece ${i + 1}`, "", `Target: ${x.target}${x.files.trim() ? ` · Files: ${x.files.trim()}` : ""}`, "", x.instruction.trim() ? `## Instruction\n\n${x.instruction.trim()}\n` : "", x.excerpt.trim() ? `## Excerpt from ${run.agent_id}'s result\n\n${x.excerpt.trim().split(/\r?\n/).map(l => `> ${l}`).join("\n")}\n` : ""].filter(Boolean).join("\n")
+    }))}/>}
+  </>;
 }

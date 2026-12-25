@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { MessagesSquare } from "lucide-react";
+import { ExportModal } from "./Export";
 
 type Call = <T>(url: string, init?: RequestInit) => Promise<T>;
 interface Sess { id: string; source: string; origin?: string; title: string; cwd?: string; updatedAt: string; messageCount?: number; note?: string }
@@ -12,7 +13,7 @@ export function ChatHub({ call }: { call: Call }) {
   const [picked, setPicked] = useState<string[]>([]);
   const [q, setQ] = useState(""); const [source, setSource] = useState("");
   const [assistantOnly, setAssistantOnly] = useState(true); const [lastN, setLastN] = useState("");
-  const [bundle, setBundle] = useState(""); const [info, setInfo] = useState(""); const [busy, setBusy] = useState(false);
+  const [bundle, setBundle] = useState(""); const [info, setInfo] = useState(""); const [busy, setBusy] = useState(false); const [exporting, setExporting] = useState(false);
 
   async function load() {
     setBusy(true); setInfo(""); setBundle("");
@@ -53,6 +54,7 @@ export function ChatHub({ call }: { call: Call }) {
       <button className="primary" disabled={busy || picked.length === 0} onClick={makeBundle}>Copy {picked.length || ""} selected as context</button>
     </div>}
     {info && <small className="proj-hint">{info}</small>}
-    {bundle && <textarea readOnly rows={10} value={bundle} onFocus={e => e.currentTarget.select()}/>}
+    {bundle && <><textarea readOnly rows={10} value={bundle} onFocus={e => e.currentTarget.select()}/><div className="inline-form"><button className="ghost" onClick={() => setExporting(true)}>Export .md</button></div></>}
+    {exporting && <ExportModal call={call} title="Chat hub context" onClose={() => setExporting(false)} load={async () => [{ name: `Chat context ${new Date().toISOString().slice(0, 16).replace(/[T:]/g, "-")}.md`, markdown: bundle }]}/>}
   </section>;
 }
