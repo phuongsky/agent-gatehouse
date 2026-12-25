@@ -158,3 +158,13 @@ Flow per task: **plan approval → prepare execution (git worktree) → assign t
 - **Review → fix loop:** choose an auto-review provider and a "fix it" agent. If the reviewer answers `CHANGES` or `BLOCK`, HACC voids the current diff approval, lets the fixer (a headless CLI agent) address the findings in the same worktree, captures a new diff and reviews it again, up to `HACC_MAX_REVISE_ROUNDS` (default 2, max 3). If it is still not approved, it stops and leaves the decision to you. You can also start one fix round by hand ("Let this agent fix the review findings"). Review and fixer text is passed to the agent as data, not instructions. The fixer can only change the approved files.
 - **Enforced review:** `HACC_REQUIRE_REVIEW=true` needs a review of the exact diff before you can approve it; `HACC_REQUIRE_REVIEW=passing` additionally needs the newest review to say `APPROVE`.
 - **Parallel on one execution (split):** assign different approved files to different CLI agents. Each runs at the same time in its own scratch copy of the worktree (so they can't overwrite each other); results are checked file by file against each agent's own list, copied into the execution's worktree, and the diff is captured as usual. If any agent fails or touches a file that isn't its own, nothing is merged. A chain (A hands over to B) is sequential by nature; use split for independent files and fan-out to compare alternative solutions.
+
+## Hand a result to the next agent(s)
+
+In **Agent results**, press **Hand off…** on a finished result:
+
+- **Pick a part:** select text in the result and add it as a piece, or split the result into sections (by heading, numbered point or paragraph; text before the first heading is not included). Up to 8 pieces per round.
+- **Add your own instruction** to each piece, choose who does it (Claude Code, Codex or your IDE agent), optionally list the files it may change, and optionally use the excerpt as the plan itself (skips AI planning).
+- Each piece becomes a **separate follow-up task** that goes through Run mode with its own approvals. Nothing runs until you open it and approve its plan. The excerpt is passed to the agent as background data wrapped in tags; your instruction is the authoritative part. Secrets in excerpts are masked.
+- If two pieces list the same file you get a warning: each piece has its own isolated copy, but only one change to a file can be merged.
+- At the plan approval window you can also type **extra instructions** for the agent. They are added to its work order; they cannot widen the approved file list.

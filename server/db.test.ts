@@ -11,7 +11,7 @@ describe("db migrations", () => {
   it("brings a fresh database to user_version 3 with the v0.2 and v0.2.2 columns", async () => {
     await initDb();
     const v = query<{ user_version: number }>("PRAGMA user_version")[0];
-    expect(v?.user_version).toBe(7);
+    expect(v?.user_version).toBe(8);
     const cols = query<{ name: string }>("SELECT name FROM pragma_table_info('approvals')");
     expect(cols.map(c => c.name)).toContain("kind");
     const tasks = query<{ name: string }>("SELECT name FROM pragma_table_info('tasks')");
@@ -22,6 +22,6 @@ describe("db migrations", () => {
   it("is idempotent on re-init", async () => {
     await initDb();
     const v = query<{ user_version: number }>("PRAGMA user_version")[0];
-    expect(v?.user_version).toBe(7);
+    expect(v?.user_version).toBe(8);
   });
 });

@@ -11,6 +11,7 @@ import { assertProjectAllowed, assertSafeRelativePath } from "./security.js";
 import { pickFolder } from "./folder-picker.js";
 import { addPickedProject } from "./project-registry.js";
 import { assess, act } from "./autopilot.js";
+import { createHandoff } from "./handoff.js";
 import { chatHubEnabled, chatRoots, listSessions, getSession, buildBundle } from "./chat-hub/index.js";
 /** Express 4 does not catch rejected promises: forward them to the JSON error handler instead of crashing the server. */
 const ah = (fn: (req: any, res: any, next: any) => Promise<unknown>) => (req: any, res: any, next: any) => { fn(req, res, next).catch(next); };
@@ -88,12 +89,16 @@ router.post("/approvals/:id/decision", (req, res) => {
   catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
 // "Run" mode: one endpoint that says what is needed next, and one that moves the task along.
+router.post("/tasks/:id/handoff", (req, res) => {
+  const body = z.object({ runId: z.string().optional(), items: z.array(z.object({ title: z.string().max(120).optional(), instruction: z.string().max(6000).optional(), excerpt: z.string().max(30000).optional(), target: z.string().optional(), files: z.array(z.string()).max(40).optional(), skipPlan: z.boolean().optional() })).min(1).max(8) }).parse(req.body);
+  try { res.json(createHandoff(req.params.id, body.runId, body.items)); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
 router.get("/tasks/:id/autopilot", (req, res) => { try { res.json(assess(req.params.id)); } catch (e) { res.status(404).json({ error: e instanceof Error ? e.message : String(e) }); } });
 router.post("/tasks/:id/autopilot", ah(async (req, res) => {
   const body = z.discriminatedUnion("action", [
     z.object({ action: z.literal("advance"), target: z.string().optional() }), z.object({ action: z.literal("retry") }), z.object({ action: z.literal("replan") }),
     z.object({ action: z.literal("set-project"), projectId: z.string() }),
-    z.object({ action: z.literal("approve-plan"), files: z.array(z.string()).max(40), target: z.string().optional() }),
+    z.object({ action: z.literal("approve-plan"), files: z.array(z.string()).max(40), target: z.string().optional(), extra: z.string().max(4000).optional() }),
     z.object({ action: z.literal("manual-done") }), z.object({ action: z.literal("approve-diff") }), z.object({ action: z.literal("reject-diff") }),
     z.object({ action: z.literal("apply"), confirmDiffHash: z.string() }), z.object({ action: z.literal("restart") })]).parse(req.body);
   try { res.json(await act(req.params.id, body)); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }

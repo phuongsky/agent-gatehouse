@@ -8,7 +8,7 @@ interface Assessment {
   plan?: { text: string; files: string[]; rejected: string[] }; execution?: { id: string; status: string; worktreePath: string | null; target?: string };
   manual?: { worktreePath: string; workOrder: string };
   diff?: { files: string[]; text: string; hash: string; review?: { provider: string; verdict: string; text: string } };
-  dispatches?: Array<{ target: string; status: string; error?: string | null }>; projects?: Array<{ id: string; name: string }>;
+  dispatches?: Array<{ target: string; status: string; error?: string | null }>; projects?: Array<{ id: string; name: string }>; presetTarget?: string; skipPlan?: boolean; parent?: { id: string; title: string };
 }
 type P = { id: string; name: string }; type T = { id: string; title: string };
 
@@ -44,12 +44,12 @@ const AGENTS = [["auto", "Choose for me"], ["claude-code", "Claude Code (CLI)"],
 
 export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; taskId: string; onClose: () => void; onChanged: () => void }) {
   const [a, setA] = useState<Assessment | null>(null); const [err, setErr] = useState(""); const [acting, setActing] = useState(false);
-  const [sel, setSel] = useState<string[]>([]); const [extra, setExtra] = useState(""); const [agent, setAgent] = useState("auto"); const [projectId, setProjectId] = useState("");
+  const [sel, setSel] = useState<string[]>([]); const [extra, setExtra] = useState(""); const [agent, setAgent] = useState("auto"); const [instr, setInstr] = useState(""); const [projectId, setProjectId] = useState("");
   const lastStage = useRef("");
 
   const load = () => call<Assessment>(`/tasks/${taskId}/autopilot`).then(setA).catch(e => setErr(e instanceof Error ? e.message : String(e)));
   useEffect(() => { void load(); const h = setInterval(() => void load(), 2000); return () => clearInterval(h); }, [taskId]);
-  useEffect(() => { if (a && a.stage !== lastStage.current) { lastStage.current = a.stage; setSel(a.plan?.files ?? []); setExtra(""); setErr(""); onChanged(); } }, [a?.stage]);
+  useEffect(() => { if (a && a.stage !== lastStage.current) { lastStage.current = a.stage; setSel(a.plan?.files ?? []); setExtra(""); setErr(""); if (a.presetTarget) setAgent(a.presetTarget); onChanged(); } }, [a?.stage]);
   async function act(body: Record<string, unknown>) {
     setActing(true); setErr("");
     try { setA(await call<Assessment>(`/tasks/${taskId}/autopilot`, { method: "POST", body: JSON.stringify(body) })); }
@@ -65,6 +65,8 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
     <textarea rows={3} value={extra} onChange={e => setExtra(e.target.value)} placeholder={"Add more files, one relative path per line\nsrc/example.ts"}/>
     {!!a.plan?.rejected.length && <small>Ignored for safety: {a.plan.rejected.join(", ")}</small>}
   </div>;
+  const instrBox = <div><b style={{ fontSize: 12 }}>Anything to add for the agent? (optional)</b>
+    <textarea rows={3} value={instr} onChange={e => setInstr(e.target.value)} placeholder={"e.g. Don’t touch the tests. Keep the existing function names. Use async/await.\nThese are added to the agent’s work order and take priority over the plan; the file list above still limits what it can change."}/></div>;
   const agentPick = <label className="ctx-check" style={{ marginTop: 8 }}>Who does the work?
     <select value={agent} onChange={e => setAgent(e.target.value)} style={{ marginTop: 0, maxWidth: 330 }}>{AGENTS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>;
 
@@ -72,6 +74,7 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
     <div className="modal-head"><div><b>{a.title}</b>{a.detail && <small>{a.detail}</small>}</div><button className="ghost" onClick={onClose} aria-label="Close"><X size={15}/></button></div>
     <ol className="stepper">{a.steps.map((s, i) => <li key={s} className={i < a.step ? "done" : i === a.step ? "now" : ""}>{s}</li>)}</ol>
     <div className="modal-body">
+      {a.parent && <small>Follow-up to: <b>{a.parent.title}</b></small>}
       {a.working && <div className="notice"><Loader2 size={16} className="spin"/><span>Working… this page updates by itself.</span></div>}
       {a.blockers.map(b => <div key={b.code} className="notice warn" style={{ display: "block" }}><b>{b.title}</b><ol>{b.how.map((h, i) => <li key={i}>{h}</li>)}</ol>
         {b.copy && <button className="ghost" onClick={() => copy(b.copy!)}><Copy size={13}/> Copy <code>{b.copy}</code></button>}</div>)}
@@ -81,19 +84,19 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
         <div className="modal-actions"><button className="primary" disabled={!projectId || acting} onClick={() => void act({ action: "set-project", projectId })}>Use this project</button></div>
         {!a.projects?.length && <small>No project registered yet: close this window and use “+ Add project…”.</small>}</>}
 
-      {st === "no-provider" && <><b style={{ fontSize: 12 }}>Or skip the AI plan and list the files yourself</b>{filesEditor}{agentPick}
-        <div className="modal-actions"><button className="primary" disabled={acting || !chosenFiles().length} onClick={() => void act({ action: "approve-plan", files: chosenFiles(), target: agent })}>Approve these files and continue</button></div></>}
+      {st === "no-provider" && <><b style={{ fontSize: 12 }}>Or skip the AI plan and list the files yourself</b>{filesEditor}{agentPick}{instrBox}
+        <div className="modal-actions"><button className="primary" disabled={acting || !chosenFiles().length} onClick={() => void act({ action: "approve-plan", files: chosenFiles(), target: agent, extra: instr })}>Approve these files and continue</button></div></>}
 
-      {st === "need-files" && <><details open><summary>The plan</summary><pre className="diff-view">{a.plan?.text}</pre></details>{filesEditor}{agentPick}
-        <div className="modal-actions"><button className="ghost" disabled={acting} onClick={() => void act({ action: "replan" })}>Plan again</button>
-          <button className="primary" disabled={acting || !chosenFiles().length} onClick={() => void act({ action: "approve-plan", files: chosenFiles(), target: agent })}>Approve these files</button></div></>}
+      {st === "need-files" && <><details open><summary>The plan</summary><pre className="diff-view">{a.plan?.text}</pre></details>{filesEditor}{agentPick}{instrBox}
+        <div className="modal-actions">{!a.skipPlan && <button className="ghost" disabled={acting} onClick={() => void act({ action: "replan" })}>Plan again</button>}
+          <button className="primary" disabled={acting || !chosenFiles().length} onClick={() => void act({ action: "approve-plan", files: chosenFiles(), target: agent, extra: instr })}>Approve these files</button></div></>}
 
       {st === "approve-plan" && <><details open><summary>The plan</summary><pre className="diff-view">{a.plan?.text}</pre></details>
         {a.plan?.files.length || extra ? <><b style={{ fontSize: 12 }}>Files the agent may change (untick to remove)</b>{filesEditor}{agentPick}
-          <small>Nothing in your project changes yet. The agent works in an isolated copy and anything outside this list is rejected.</small></>
+          {instrBox}<small>Nothing in your project changes yet. The agent works in an isolated copy and anything outside this list is rejected.</small></>
           : <small>This plan needs no code change. Approving just records it.</small>}
-        <div className="modal-actions"><button className="ghost" disabled={acting} onClick={() => void act({ action: "replan" })}>Plan again</button>
-          <button className="primary" disabled={acting} onClick={() => void act({ action: "approve-plan", files: chosenFiles(), target: agent })}><CheckCircle2 size={14}/> {sel.length || extra ? "Approve plan & start" : "Approve"}</button></div></>}
+        <div className="modal-actions">{!a.skipPlan && <button className="ghost" disabled={acting} onClick={() => void act({ action: "replan" })}>Plan again</button>}
+          <button className="primary" disabled={acting} onClick={() => void act({ action: "approve-plan", files: chosenFiles(), target: agent, extra: instr })}><CheckCircle2 size={14}/> {sel.length || extra ? "Approve plan & start" : "Approve"}</button></div></>}
 
       {st === "plan-failed" && <div className="modal-actions"><button className="primary" onClick={() => void act({ action: "replan" })}>Try again</button></div>}
       {st === "error" && <div className="modal-actions"><button className="primary" onClick={() => void act({ action: "retry" })}>Try again</button><button className="ghost" onClick={() => void act({ action: "restart" })}>Start over</button></div>}

@@ -12,6 +12,7 @@ import { runAgent, createApproval, decideApproval } from "./orchestrator.js";
 import { createExecution, captureExecution, applyExecution, discardExecution } from "./executor/executions.js";
 import { startDispatch, buildWorkOrder, listDispatches, isBusy } from "./dispatch/dispatch.js";
 import { reviewExecution } from "./dispatch/review.js";
+import { redact } from "./chat-hub/redact.js";
 
 export const STEPS = ["Plan", "Approve plan", "Agent works", "Review", "Approve result", "Merge"];
 export type Stage = "need-project" | "no-provider" | "plan-start" | "planning" | "plan-failed" | "need-files" | "approve-plan" | "analysis-done"
@@ -28,6 +29,11 @@ export interface Assessment {
   diff?: { files: string[]; text: string; hash: string; review?: { provider: string; verdict: string; text: string } };
   dispatches?: Array<{ target: string; status: string; error?: string | null }>;
   projects?: Array<{ id: string; name: string }>;
+  /** Agent chosen earlier (for example by a handoff), so the UI can preselect it. */
+  presetTarget?: string;
+  skipPlan?: boolean;
+  /** Set when this task was created from another task's result. */
+  parent?: { id: string; title: string };
 }
 
 const now = () => new Date().toISOString();
@@ -89,16 +95,21 @@ const PLAN_RULES = `Finish your answer with exactly ONE fenced json block and no
 List only the files that must be created or changed to do the task (at most 25, relative to the project root, forward slashes). Do not list files you only read. If the task needs no code change (pure analysis or an answer), return {"files": []}.`;
 
 // ---------- state ----------
-type Ap = { plan_approval_id: string | null; execution_id: string | null; target: string | null; reviewer: string | null; last_error: string | null };
+type Ap = { plan_approval_id: string | null; execution_id: string | null; target: string | null; reviewer: string | null; last_error: string | null; extra_instructions: string | null; preset_files: string | null; skip_plan: number };
 const getAp = (taskId: string): Ap => query<Ap>("SELECT * FROM autopilot WHERE task_id=?", [taskId])[0]
-  ?? { plan_approval_id: null, execution_id: null, target: null, reviewer: null, last_error: null };
+  ?? { plan_approval_id: null, execution_id: null, target: null, reviewer: null, last_error: null, extra_instructions: null, preset_files: null, skip_plan: 0 };
 function setAp(taskId: string, patch: Partial<Ap>) {
   const cur = getAp(taskId); const next = { ...cur, ...patch };
-  run("INSERT INTO autopilot(task_id,plan_approval_id,execution_id,target,reviewer,last_error,updated_at) VALUES(?,?,?,?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET plan_approval_id=excluded.plan_approval_id,execution_id=excluded.execution_id,target=excluded.target,reviewer=excluded.reviewer,last_error=excluded.last_error,updated_at=excluded.updated_at",
-    [taskId, next.plan_approval_id, next.execution_id, next.target, next.reviewer, next.last_error, now()]);
+  run("INSERT INTO autopilot(task_id,plan_approval_id,execution_id,target,reviewer,last_error,extra_instructions,preset_files,skip_plan,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON CONFLICT(task_id) DO UPDATE SET plan_approval_id=excluded.plan_approval_id,execution_id=excluded.execution_id,target=excluded.target,reviewer=excluded.reviewer,last_error=excluded.last_error,extra_instructions=excluded.extra_instructions,preset_files=excluded.preset_files,skip_plan=excluded.skip_plan,updated_at=excluded.updated_at",
+    [taskId, next.plan_approval_id, next.execution_id, next.target, next.reviewer, next.last_error, next.extra_instructions, next.preset_files, next.skip_plan, now()]);
+}
+/** Used by handoff: a follow-up task starts with the agent, files and "use this as the plan" already chosen. */
+export function seedAutopilot(taskId: string, seed: { target?: string; files?: string[]; skipPlan?: boolean }) {
+  setAp(taskId, { target: seed.target && seed.target !== "auto" ? seed.target : null, preset_files: seed.files?.length ? JSON.stringify(seed.files) : null, skip_plan: seed.skipPlan ? 1 : 0 });
 }
 const planning = new Set<string>();
 
+const parentOf = (taskId: string) => query<{ id: string; title: string }>("SELECT p.id,p.title FROM tasks t JOIN tasks p ON p.id=t.parent_task_id WHERE t.id=?", [taskId])[0];
 type Task = { id: string; title: string; request: string; project_id: string | null };
 type Exec = { id: string; status: string; worktree_path: string | null; diff_hash: string | null; diff_text: string | null; diff_approval_id: string | null; scope_json: string };
 
@@ -107,13 +118,19 @@ export function assess(taskId: string): Assessment {
   if (!task) throw new Error("Task not found.");
   const ap = getAp(taskId);
   const base = (stage: Stage, step: number, title: string, extra: Partial<Assessment> = {}): Assessment =>
-    ({ taskId, stage, step, steps: STEPS, title, auto: false, working: false, blockers: [], ...extra });
+    ({ taskId, stage, step, steps: STEPS, title, auto: false, working: false, blockers: [], presetTarget: ap.target ?? undefined, parent: parentOf(task.id), ...extra });
 
   if (ap.last_error) return base("error", 0, "Something went wrong", { error: ap.last_error });
   if (!task.project_id) return base("need-project", 0, "Which project is this for?", { detail: "The agent needs to see your code.", projects: query<{ id: string; name: string }>("SELECT id,name FROM projects ORDER BY created_at DESC") });
 
   // ---- planning ----
   if (!ap.plan_approval_id) {
+    if (ap.skip_plan) {
+      const preset = cleanFiles(ap.preset_files ? (JSON.parse(ap.preset_files) as string[]) : []);
+      const plan = { text: task.request, files: preset.files, rejected: preset.rejected };
+      return base(preset.files.length ? "approve-plan" : "need-files", 1, preset.files.length ? "Check what the agent will get" : "Which files should change?",
+        { plan, skipPlan: true, detail: "This follow-up task skips the AI plan: the text below IS the plan." });
+    }
     const runs = query<{ status: string; output: string | null; error: string | null }>("SELECT status,output,error FROM agent_runs WHERE task_id=? AND agent_id='architect' ORDER BY started_at DESC", [taskId]);
     const latest = runs[0];
     if (planning.has(taskId) || latest?.status === "running") return base("planning", 0, "Reading your project and writing a plan…", { working: true, detail: "You can close this window; it keeps going." });
@@ -193,7 +210,7 @@ export type Action =
   | { action: "advance"; target?: string }
   | { action: "retry" } | { action: "replan" }
   | { action: "set-project"; projectId: string }
-  | { action: "approve-plan"; files: string[]; target?: string }
+  | { action: "approve-plan"; files: string[]; target?: string; extra?: string }
   | { action: "manual-done" }
   | { action: "approve-diff" } | { action: "reject-diff" }
   | { action: "apply"; confirmDiffHash: string }
@@ -238,8 +255,10 @@ export async function act(taskId: string, a: Action): Promise<Assessment> {
         const planText = cur.plan?.text || task.request;
         const ap = createApproval(taskId, planText, files);
         decideApproval(ap.id, true);       // this call IS the human's explicit click
-        setAp(taskId, { plan_approval_id: ap.id, execution_id: null, target: a.target && a.target !== "auto" ? a.target : null });
-        audit("autopilot.plan_approved", { taskId, approvalId: ap.id, files }); break;
+        const extra = (a.extra ?? "").trim().slice(0, 4000);
+        const before = getAp(taskId);
+        setAp(taskId, { plan_approval_id: ap.id, execution_id: null, target: a.target && a.target !== "auto" ? a.target : before.target, extra_instructions: extra ? redact(extra) : null });
+        audit("autopilot.plan_approved", { taskId, approvalId: ap.id, files, extraInstructions: Boolean(extra) }); break;
       }
       case "manual-done": {
         requireStage(cur, "manual-edit", "capture-failed", "agent-failed");

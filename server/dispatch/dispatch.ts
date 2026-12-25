@@ -31,11 +31,13 @@ function assertDispatchable(e: Exec) {
 export function buildWorkOrder(execId: string, onlyFiles?: string[]): string {
   const e = loadExec(execId);
   const task = query<any>("SELECT * FROM tasks WHERE id=?", [e.task_id])[0];
+  const extra = query<{ extra_instructions: string | null }>("SELECT extra_instructions FROM autopilot WHERE task_id=?", [e.task_id])[0]?.extra_instructions ?? "";
   const files: string[] = onlyFiles ?? (JSON.parse(e.scope_json) as { files: string[] }).files;
   const plan = query<{ output: string }>("SELECT output FROM agent_runs WHERE task_id=? AND agent_id='architect' AND status='completed' ORDER BY started_at DESC LIMIT 1", [e.task_id])[0]?.output;
   return redact([
     `# Work order ${execId.slice(0, 8)}: ${task?.title ?? ""}`,
     "", "## Task", task?.request ?? "",
+    extra ? `\n## Extra instructions from the user (these take priority over the plan)\n${extra}` : "",
     plan ? `\n## Approved plan (from the architect agent)\n${plan.slice(0, 12_000)}` : "",
     "\n## Files you may change (approved scope)", ...files.map(f => `- ${f}`),
     "\n## Rules",

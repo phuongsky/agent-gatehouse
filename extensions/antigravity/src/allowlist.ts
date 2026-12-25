@@ -9,6 +9,7 @@ const ALLOWED: Array<[string, RegExp]> = [
   ["POST", /^\/api\/executions\/fanout$/],
   ["GET", /^\/api\/tasks\/[\w-]+\/autopilot$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/autopilot$/],
+  ["POST", /^\/api\/tasks\/[\w-]+\/handoff$/],
   ["POST", /^\/api\/(tasks|projects|projects\/pick|projects\/register)$/],
   ["POST", /^\/api\/tasks\/[\w-]+\/(run-agent|context-preview|approval|link-maestro)$/],
   ["POST", /^\/api\/approvals\/[\w-]+\/decision$/],
