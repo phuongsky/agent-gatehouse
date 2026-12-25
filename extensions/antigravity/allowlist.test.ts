@@ -11,12 +11,12 @@ describe("extension allowlist", () => {
     ["POST", "/api/executions"], ["POST", "/api/executions/abc/capture"], ["POST", "/api/executions/abc/package"],
     ["POST", "/api/executions/abc/apply"], ["POST", "/api/executions/abc/discard"],
     ["POST", "/api/tasks/abc/link-maestro"],
-    ["GET", "/api/tasks/abc/runs?page=2"], ["GET", "/api/tasks/abc/export?diff=1"], ["GET", "/api/tasks/abc/runs/r1/export"], ["GET", "/api/export/info"], ["POST", "/api/export/save"], ["POST", "/api/export/pick-folder"], ["GET", "/api/maestro/sessions/refs"],
+    ["GET", "/api/tasks/abc/runs?page=2"], ["GET", "/api/tasks/abc/export?diff=1"], ["GET", "/api/tasks/abc/runs/r1/export"], ["GET", "/api/export/info"], ["GET", "/api/skills?taskId=a"], ["GET", "/api/skills/preview?id=user:agh:x"], ["GET", "/api/tasks/abc/skills"], ["POST", "/api/tasks/abc/skills"], ["POST", "/api/export/save"], ["POST", "/api/export/pick-folder"], ["GET", "/api/maestro/sessions/refs"],
   ])("allows %s %s", (m, p) => expect(isAllowed(m, p)).toBe(true));
 
   it.each([
     ["DELETE", "/api/tasks/abc"], ["GET", "/api/session"],
     ["POST", "/api/tasks/abc/run"], ["GET", "/api/executions/abc/../../secret"],
-    ["POST", "/api/admin"], ["GET", "/api/export/save"], ["POST", "/api/export/../x"], ["DELETE", "/api/export/save"], ["GET", "/api/../secret"],
+    ["POST", "/api/admin"], ["GET", "/api/export/save"], ["DELETE", "/api/tasks/abc/skills"], ["POST", "/api/skills"], ["POST", "/api/export/../x"], ["DELETE", "/api/export/save"], ["GET", "/api/../secret"],
   ])("blocks %s %s", (m, p) => expect(isAllowed(m, p)).toBe(false));
 });

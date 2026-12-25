@@ -3,6 +3,7 @@ import { ChatHub } from "./ChatHub";
 import { Orchestrate, FanOut } from "./Orchestrate";
 import { RunCard, RunModal } from "./Cockpit";
 import { HandoffModal } from "./Handoff";
+import { SkillsPicker } from "./Skills";
 import { ExportModal, type ExportFile } from "./Export";
 import { Activity, Bot, CheckCircle2, CircleAlert, Command, FolderGit2, LockKeyhole, MessagesSquare, Plus, RefreshCw, ShieldCheck, TerminalSquare } from "lucide-react";
 
@@ -326,6 +327,7 @@ export default function App() {
               <small>Read-only, max 20 files / 120 KB. Secrets (.env, keys), node_modules and symlinks are never sent. With a real provider (Anthropic/OpenAI/CLI) this content leaves your machine; the demo provider stays local.</small>
             </>}
           </div>
+          <SkillsPicker call={call} taskId={selected || undefined}/>
           {agents.map(a=><div className="agent-row" key={a.id}><div className="agent-avatar"><Bot size={18}/></div><div className="agent-info"><b>{a.name}</b><small>{a.description}</small><span>Preferred: {a.defaultProvider}</span></div><button className="run-btn" disabled={!selected || busy} title={selected ? `Run ${a.name}` : "Create or select a task first"} onClick={()=>void runAgent(a)}>Run</button></div>)}
           <div className="notice"><CircleAlert size={17}/><span>By default an agent receives only the task text. Tick "Send project context" above to include a read-only snapshot of the project.</span></div>
         </section>

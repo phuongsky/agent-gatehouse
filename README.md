@@ -177,3 +177,12 @@ Every result, task and Hand-off piece can be saved as a `.md` file.
 - **What a task export contains:** request, agent results, approvals, executions (status, base commit, diff hash, allowed files), reviews. Code diffs are included only if you tick "Include code diffs" (each capped at 60,000 characters).
 - **Where it goes (your choice):** the HACC exports folder (`data/exports`), a folder you pick or paste (the folder dialog only appears when HACC listens on localhost), a browser download (may be blocked inside the Antigravity/VS Code panel), or the clipboard.
 - **Safety:** exports never overwrite (a taken name becomes `name (2).md`), file names are reduced to letters, digits, spaces and `. _ -`, folders such as a drive root, your home folder, `.git`, `.ssh`, `node_modules` and system folders are refused, text that looks like an API key or token is masked, and each file is limited to 2 MB. Exporting reads the database and writes only new `.md` files; it never touches a project's source.
+
+## Skills (SKILL.md)
+
+Agent Gatehouse (AGH) can give your agents the same reusable instruction folders that Claude Code uses.
+
+- **Where it looks (read-only):** `~/.claude/skills/*/SKILL.md`, `<project>/.claude/skills/*/SKILL.md`, `<project>/.agh/skills/*/SKILL.md` and `~/.agh/skills/*/SKILL.md`. Put your own skill in `.agh/skills/<name>/SKILL.md` with `name:` and `description:` in the front matter.
+- **How to use:** open "Skills" in the agent card or in the Run popup and tick the skills for the task (up to 8). Skills whose description matches the task are marked "suggested"; nothing is applied automatically.
+- **What the agent gets:** the text of each chosen skill, appended to the agent's instructions (API providers) and to the work order (CLI and IDE agents). Scripts or other files inside a skill folder are not run and not sent.
+- **Safety:** a skill from the project repository must be opened and read before it can be ticked, because a cloned repo could contain hostile instructions. AGH stores a hash of each chosen skill and refuses to run if the file changed afterwards (tick it again to accept the new text). Secrets are masked, each skill is limited to 64 KB, symlinked folders are ignored, and skills cannot change the approved file scope or the approval rules. The Markdown export lists the skills a task used.

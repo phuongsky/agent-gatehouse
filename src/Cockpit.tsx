@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { SkillsPicker } from "./Skills";
 import { ExportModal } from "./Export";
 import { Play, X, CheckCircle2, CircleAlert, Loader2, Copy } from "lucide-react";
 
@@ -76,6 +77,7 @@ export function RunModal({ call, taskId, onClose, onChanged }: { call: Call; tas
     <div className="modal-head"><div><b>{a.title}</b>{a.detail && <small>{a.detail}</small>}</div><span style={{ display: "flex", gap: 6 }}><button className="ghost" onClick={() => setExporting(true)}>Export .md</button><button className="ghost" onClick={onClose} aria-label="Close"><X size={15}/></button></span></div>
     <ol className="stepper">{a.steps.map((s, i) => <li key={s} className={i < a.step ? "done" : i === a.step ? "now" : ""}>{s}</li>)}</ol>
     <div className="modal-body">
+      <SkillsPicker call={call} taskId={taskId}/>
       {a.parent && <small>Follow-up to: <b>{a.parent.title}</b></small>}
       {a.working && <div className="notice"><Loader2 size={16} className="spin"/><span>Working… this page updates by itself.</span></div>}
       {a.blockers.map(b => <div key={b.code} className="notice warn" style={{ display: "block" }}><b>{b.title}</b><ol>{b.how.map((h, i) => <li key={i}>{h}</li>)}</ol>

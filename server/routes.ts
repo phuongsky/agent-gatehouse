@@ -12,6 +12,7 @@ import { pickFolder } from "./folder-picker.js";
 import { addPickedProject } from "./project-registry.js";
 import { assess, act } from "./autopilot.js";
 import { createHandoff } from "./handoff.js";
+import { listSkills, previewSkill, attachSkills, attachedSkills } from "./skills.js";
 import { taskMarkdown, runMarkdown, saveMarkdown, exportsDir, assertSaveFolder } from "./export.js";
 import { chatHubEnabled, chatRoots, listSessions, getSession, buildBundle } from "./chat-hub/index.js";
 /** Express 4 does not catch rejected promises: forward them to the JSON error handler instead of crashing the server. */
@@ -94,6 +95,22 @@ router.post("/tasks/:id/handoff", (req, res) => {
   const body = z.object({ runId: z.string().optional(), items: z.array(z.object({ title: z.string().max(120).optional(), instruction: z.string().max(6000).optional(), excerpt: z.string().max(30000).optional(), target: z.string().optional(), files: z.array(z.string()).max(40).optional(), skipPlan: z.boolean().optional() })).min(1).max(8) }).parse(req.body);
   try { res.json(createHandoff(req.params.id, body.runId, body.items)); } catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
 });
+// ---- Skills (SKILL.md folders). Listing and preview are read-only; attaching stores the choice and a content hash on the task. ----
+router.get("/skills", (req, res) => {
+  try { res.json(listSkills({ taskId: typeof req.query.taskId === "string" ? req.query.taskId : undefined, projectId: typeof req.query.projectId === "string" ? req.query.projectId : undefined })); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.get("/skills/preview", (req, res) => {
+  try { res.json(previewSkill(String(req.query.id ?? ""), { taskId: typeof req.query.taskId === "string" ? req.query.taskId : undefined, projectId: typeof req.query.projectId === "string" ? req.query.projectId : undefined })); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+router.get("/tasks/:id/skills", (req, res) => res.json({ skills: attachedSkills(req.params.id) }));
+router.post("/tasks/:id/skills", (req, res) => {
+  const body = z.object({ ids: z.array(z.string().max(120)).max(8), reviewed: z.array(z.string().max(120)).max(8).optional() }).parse(req.body);
+  try { res.json({ skills: attachSkills(req.params.id, body.ids, body.reviewed ?? []) }); }
+  catch (e) { res.status(400).json({ error: e instanceof Error ? e.message : String(e) }); }
+});
+
 // ---- Export to Markdown. Building is read-only; saving only creates new .md files in a folder the user chose. ----
 const isLocal = () => ["127.0.0.1", "localhost", "::1"].includes(config.host);
 router.get("/tasks/:id/export", (req, res) => {

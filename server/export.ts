@@ -129,6 +129,9 @@ export function taskMarkdown(taskId: string, opts: { runIds?: string[]; includeD
   if (!runs.length) parts.push("_No agent runs yet._", "");
   for (const r of runs) parts.push(`### ${r.agent_id} (${r.provider_id}) — ${r.status}`, "", `_${r.started_at}_`, "", r.output?.trim() ? r.output.trim() : r.error ? `_No output. Error:_\n\n${fence(r.error)}` : "_No output._", "");
 
+  const sk = query<{ name: string; scope: string }>("SELECT name,scope FROM task_skills WHERE task_id=? ORDER BY created_at", [taskId]);
+  if (sk.length) parts.push("## Skills used", "", ...sk.map(k => `- ${k.name} (${k.scope})`), "");
+
   const approvals = query<{ id: string; status: string; created_at: string; decided_at: string | null; plan_hash: string }>("SELECT id,status,created_at,decided_at,plan_hash FROM approvals WHERE task_id=? ORDER BY created_at", [taskId]);
   if (approvals.length) parts.push("## Approvals", "", ...approvals.map(a => `- \`${a.id.slice(0, 8)}\` ${a.status} (created ${a.created_at}${a.decided_at ? `, decided ${a.decided_at}` : ""}) plan hash \`${a.plan_hash.slice(0, 12)}\``), "");
 
