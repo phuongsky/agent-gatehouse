@@ -3,8 +3,8 @@ import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-process.env.HACC_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-gate-"));
-process.env.HACC_REQUIRE_REVIEW = "passing";
+process.env.AGH_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-gate-"));
+process.env.AGH_REQUIRE_REVIEW = "passing";
 const { initDb, run } = await import("../db.js");
 const { decideApproval } = await import("../orchestrator.js");
 const t = new Date().toISOString();
@@ -16,7 +16,7 @@ function diffApproval(id: string, hash: string) {
 const review = (id: string, hash: string, verdict: string, at: string) =>
   run("INSERT INTO reviews(id,execution_id,diff_hash,provider_id,verdict,text,created_at) VALUES(?,?,?,?,?,?,?)", [`r-${id}-${at}`, `e-${id}`, hash, "x", verdict, "t", at]);
 
-describe("HACC_REQUIRE_REVIEW=passing", () => {
+describe("AGH_REQUIRE_REVIEW=passing", () => {
   it("blocks without review, blocks on CHANGES/BLOCK, allows after the newest review says APPROVE", async () => {
     await initDb();
     diffApproval("d1", "h1");

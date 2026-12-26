@@ -138,7 +138,7 @@ export function assess(taskId: string): Assessment {
       if (!pickPlanner()) return base("no-provider", 0, "No AI model is connected yet", {
         blockers: [{ code: "no-provider", title: "Connect a model so HACC can write the plan", how: [
           "Easiest: add ANTHROPIC_API_KEY=… to the .env file (or OPENAI_BASE_URL, OPENAI_API_KEY and OPENAI_MODEL for an OpenAI-compatible service).",
-          "Or use a CLI you already have: install Claude Code or Codex, then add HACC_ALLOW_CLI=true to .env.",
+          "Or use a CLI you already have: install Claude Code or Codex, then add AGH_ALLOW_CLI=true to .env.",
           "Then restart HACC (stop `npm run dev`, start it again).",
           "No model? You can skip the AI plan: list the files yourself below."], copy: "ANTHROPIC_API_KEY=" }] });
       return base("plan-start", 0, "Preparing to write a plan", { auto: true });
@@ -159,7 +159,7 @@ export function assess(taskId: string): Assessment {
     return base("executor-off", 2, "Turn on the executor to let an agent work", { blockers: [{ code: "executor-off", title: "The executor is switched off", how: [
       "Open the .env file in the HACC folder and add the line below. Use `apply` instead of `worktree` if you also want HACC to be able to merge the result.",
       "Restart HACC (stop `npm run dev`, start it again), then press Run again.",
-      "Nothing is written to your project until you approve and merge."], copy: "HACC_EXECUTOR=apply" }] });
+      "Nothing is written to your project until you approve and merge."], copy: "AGH_EXECUTOR=apply" }] });
   const execRow = ap.execution_id ? query<Exec>("SELECT * FROM executions WHERE id=?", [ap.execution_id])[0] : undefined;
   if (!execRow) return base("start-agent", 2, "Starting the agent in an isolated copy", { auto: true });
   const exec = execRow;
@@ -195,7 +195,7 @@ export function assess(taskId: string): Assessment {
     }
     if (dap?.status === "rejected" || dap?.status === "superseded") return withExec("diff-rejected", 4, "This result was rejected", { diff });
     if (dap?.status === "approved") {
-      if (config.executorLevel !== "apply") return withExec("apply-disabled", 5, "Approved. Turn on merging to finish", { diff, blockers: [{ code: "apply-disabled", title: "Merging is switched off", how: ["Add the line below to .env and restart HACC. The approved result is kept until then (it expires after a while)."], copy: "HACC_EXECUTOR=apply" }] });
+      if (config.executorLevel !== "apply") return withExec("apply-disabled", 5, "Approved. Turn on merging to finish", { diff, blockers: [{ code: "apply-disabled", title: "Merging is switched off", how: ["Add the line below to .env and restart HACC. The approved result is kept until then (it expires after a while)."], copy: "AGH_EXECUTOR=apply" }] });
       return withExec("apply", 5, "Merge the approved result into your project?", { diff });
     }
     return withExec("approve-diff", 4, "Check the result and approve it", { diff });

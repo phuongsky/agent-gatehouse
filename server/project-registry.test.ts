@@ -4,8 +4,8 @@ import path from "node:path";
 import { describe, expect, it, beforeAll } from "vitest";
 import dotenv from "dotenv";
 
-process.env.HACC_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-reg-"));
-delete process.env.HACC_ALLOWED_PROJECT_ROOTS;
+process.env.AGH_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-reg-"));
+delete process.env.AGH_ALLOWED_PROJECT_ROOTS;
 const { initDb, query } = await import("./db.js");
 const { config } = await import("./config.js");
 const { addPickedProject } = await import("./project-registry.js");
@@ -21,7 +21,7 @@ describe("picking a project folder", () => {
     const r = addPickedProject(proj, envFile);
     expect(r).toMatchObject({ rootPath: path.resolve(proj), alreadyRegistered: false, savedToEnv: true });
     expect(() => assertProjectAllowed(proj)).not.toThrow();
-    expect(dotenv.parse(fs.readFileSync(envFile, "utf8")).HACC_ALLOWED_PROJECT_ROOTS).toBe(path.resolve(proj));
+    expect(dotenv.parse(fs.readFileSync(envFile, "utf8")).AGH_ALLOWED_PROJECT_ROOTS).toBe(path.resolve(proj));
   });
   it("is idempotent and does not duplicate the root", () => {
     const again = addPickedProject(proj, envFile);

@@ -1,7 +1,7 @@
 # Security model
 
 - Binds to 127.0.0.1; Host header allowlist; every `/api` route except `/health` needs `X-HACC-Token` (`data/api-token`).
-- CLI providers are off (`HACC_ALLOW_CLI=false`); enabling gives the child process your OS permissions.
+- CLI providers are off (`AGH_ALLOW_CLI=false`); enabling gives the child process your OS permissions.
 - Executor levels: `off` (default) | `dry-run` | `worktree` | `apply`. Source is never written automatically.
 - Agents write only into a git worktree. **A worktree is isolation for the diff, not a process sandbox**: an agent running as a CLI still has your OS permissions.
 - Git runs with `shell:false`, hooks disabled, fsmonitor off, ext protocol off.

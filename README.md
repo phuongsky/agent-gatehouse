@@ -27,7 +27,7 @@ npm run dev
 - Dashboard: http://127.0.0.1:5173
 - API health: http://127.0.0.1:4317/api/health
 
-With no API keys configured the `mock` provider is used, so you can try the full task lifecycle immediately. Set `HACC_ALLOWED_PROJECT_ROOTS` in `.env` before registering a real project.
+With no API keys configured the `mock` provider is used, so you can try the full task lifecycle immediately. Set `AGH_ALLOWED_PROJECT_ROOTS` in `.env` before registering a real project.
 
 ## Providers
 | Provider | Configure |
@@ -35,7 +35,7 @@ With no API keys configured the `mock` provider is used, so you can try the full
 | Mock (demo) | always available |
 | Anthropic | `ANTHROPIC_API_KEY`, optional `ANTHROPIC_MODEL` |
 | OpenAI-compatible | `OPENAI_BASE_URL`, `OPENAI_API_KEY`, `OPENAI_MODEL` |
-| CLI (claude / codex / qwen) | install the CLI, review its permissions, set `HACC_ALLOW_CLI=true` |
+| CLI (claude / codex / qwen) | install the CLI, review its permissions, set `AGH_ALLOW_CLI=true` |
 
 Never commit `.env`. CLI execution is opt-in and gives the child process its own filesystem/network access; see [security](docs/security.md).
 
@@ -59,7 +59,7 @@ Then restart Antigravity and run **Agent Gatehouse: Open Dashboard** (or **Open 
 
 ## Maestro state bridge (optional, 0.2.2)
 
-Set `HACC_MAESTRO_STATE_DIR` and `HACC_ALLOWED_MAESTRO_ROOTS` (semicolon-separated folders that may be read) to enable the read-only bridge; without both, it rejects everything. See [Maestro docs](docs/maestro.md#state-directory-bridge-022-infrastructure-only).
+Set `AGH_MAESTRO_STATE_DIR` and `AGH_ALLOWED_MAESTRO_ROOTS` (semicolon-separated folders that may be read) to enable the read-only bridge; without both, it rejects everything. See [Maestro docs](docs/maestro.md#state-directory-bridge-022-infrastructure-only).
 
 ## Status
 This is an MVP. Agent prompts receive only the task text; project files are not indexed yet. The controlled executor (off by default) edits files only inside a git worktree via a validated execution package and merges only a diff you approved by hash; it does not run tests or shell commands, and a worktree is not a process sandbox. There is no streaming yet. See the [roadmap](docs/architecture.md#6-roadmap).
@@ -95,7 +95,7 @@ Tick **Let the agent open more files itself** and, when the agent runs on the An
 
 ## Adding a project
 
-In the dashboard click **Projects → Add project — choose a folder…**. A native folder dialog opens on your computer; the chosen folder is registered, allowed for agents, and saved to `HACC_ALLOWED_PROJECT_ROOTS` in `.env` automatically (no restart, no manual editing). Drive roots and your whole home folder are refused. The dialog uses PowerShell on Windows, `osascript` on macOS and `zenity`/`kdialog` on Linux, and is only offered when HACC listens on localhost.
+In the dashboard click **Projects → Add project — choose a folder…**. A native folder dialog opens on your computer; the chosen folder is registered, allowed for agents, and saved to `AGH_ALLOWED_PROJECT_ROOTS` in `.env` automatically (no restart, no manual editing). Drive roots and your whole home folder are refused. The dialog uses PowerShell on Windows, `osascript` on macOS and `zenity`/`kdialog` on Linux, and is only offered when HACC listens on localhost.
 
 ## Updating
 
@@ -120,7 +120,7 @@ Then restart `npm run dev`. If the IDE extension changed, reinstall the printed 
 
 1. Open the dashboard, pick a project (or **+ Add project…**), describe what you want, press **Run**.
 2. HACC writes a plan (a model reads your project read-only), then a window asks you to **approve the plan and the list of files** the agent may change.
-3. An agent works in an isolated copy (Claude Code or Codex CLI if installed and `HACC_ALLOW_CLI=true`; otherwise you get a work order to paste into your IDE agent: Cline, Roo Code, Antigravity…). A second model reviews the result when one is connected.
+3. An agent works in an isolated copy (Claude Code or Codex CLI if installed and `AGH_ALLOW_CLI=true`; otherwise you get a work order to paste into your IDE agent: Cline, Roo Code, Antigravity…). A second model reviews the result when one is connected.
 4. You **approve the result**, then **merge** it. HACC never approves or merges for you.
 
 Whenever something is missing (no model key, executor switched off, merging disabled, no project) the window says exactly what to add to `.env`, with a copy button. A question with no code change (analysis) simply ends after the plan. The sections below (Executor, Chat hub, fan-out, split…) are the manual controls for the same machinery.
@@ -129,7 +129,7 @@ Whenever something is missing (no model key, executor switched off, merging disa
 
 Gather saved conversations from Claude Code, Codex, Cline, Roo Code, Kilo Code and Antigravity into one list, pick some, and copy them as a single markdown block to paste into another agent.
 
-- **Off by default.** Add `HACC_CHAT_HUB=on` to `.env` and restart. Transcripts are plaintext and may contain secrets.
+- **Off by default.** Add `AGH_CHAT_HUB=on` to `.env` and restart. Transcripts are plaintext and may contain secrets.
 - **Read-only.** HACC only reads these folders: `~/.claude/projects`, `~/.codex/sessions`, `<editor>/User/globalStorage/{saoudrizwan.claude-dev,rooveterinaryinc.roo-cline,kilocode.kilo-code}/tasks` (VS Code, Cursor, VSCodium, Windsurf, Antigravity), `~/.gemini/antigravity*/brain`.
 - **Redaction.** API keys, tokens, private keys and `password=`-style values are masked before anything is shown or copied. This is pattern-based, so review the block before pasting it anywhere.
 - **Antigravity:** only its markdown plans/tasks/walkthroughs are read; the raw chat is binary protobuf with no public format.
@@ -140,23 +140,23 @@ Gather saved conversations from Claude Code, Codex, Cline, Roo Code, Kilo Code a
 
 Flow per task: **plan approval → prepare execution (git worktree) → assign to an agent → capture diff → cross-review by another agent → you approve the diff → apply (separate action)**. Agents never write your main tree.
 
-- **Assign to a headless CLI** (Claude Code, Codex): needs `HACC_EXECUTOR=worktree|apply` and `HACC_ALLOW_CLI=true`. HACC starts the CLI inside the worktree, sends the work order through stdin, enforces a timeout, and stores the (redacted) output. Claude Code runs with file tools only (no Bash); Codex runs with `--sandbox workspace-write`. These flags follow each tool's documented non-interactive mode but were not verified against every installed version.
+- **Assign to a headless CLI** (Claude Code, Codex): needs `AGH_EXECUTOR=worktree|apply` and `AGH_ALLOW_CLI=true`. HACC starts the CLI inside the worktree, sends the work order through stdin, enforces a timeout, and stores the (redacted) output. Claude Code runs with file tools only (no Bash); Codex runs with `--sandbox workspace-write`. These flags follow each tool's documented non-interactive mode but were not verified against every installed version.
 - **Assign to a GUI extension** (Cline, Roo Code, Kilo Code, Antigravity, anything else): extensions have no API for outside control, so HACC prepares the work order and the worktree folder; open that folder in the IDE, paste the order, let the agent edit, then press **Capture diff**. HACC sees any tool's edits because it reads the worktree, not the tool.
 - **Collect**: "Show what the agent said" lists Chat hub sessions whose working directory is the worktree (Claude Code and Codex record it; Cline/Roo do not).
-- **Cross-review**: pick a provider (ideally another vendor) to review the exact captured diff; the verdict is shown before you approve. Set `HACC_REQUIRE_REVIEW=true` to make a review of that diff mandatory.
+- **Cross-review**: pick a provider (ideally another vendor) to review the exact captured diff; the verdict is shown before you approve. Set `AGH_REQUIRE_REVIEW=true` to make a review of that diff mandatory.
 - Edits outside the approved file scope are rejected at capture. A worktree is not a process sandbox; see `docs/security.md`.
 
 ### Parallel, chained and automatic
 
-- **Parallel (fan-out):** pick an approved plan and up to 4 agents; each gets its own worktree. Compare the candidate diffs and merge one; after that the others are refused because the project HEAD moved. At most `HACC_MAX_PARALLEL` (default 2) agent processes run at once, the rest wait in a queue. Fan-out is the only case where one plan approval backs more than one execution.
+- **Parallel (fan-out):** pick an approved plan and up to 4 agents; each gets its own worktree. Compare the candidate diffs and merge one; after that the others are refused because the project HEAD moved. At most `AGH_MAX_PARALLEL` (default 2) agent processes run at once, the rest wait in a queue. Fan-out is the only case where one plan approval backs more than one execution.
 - **Chain (handover):** after the first CLI agent, a second one runs in the same worktree and receives the first one's report plus the diff so far (marked as data, not instructions). Up to 4 agents; a failed step stops the chain.
 - **Automatic capture:** when the last CLI agent finishes, HACC captures the diff for you (on by default, can be switched off). Capturing only creates a pending diff approval. It never approves or merges. Optionally a provider cross-reviews the captured diff straight away.
 - GUI extensions (Cline, Roo Code, Antigravity) cannot be chained or auto-captured; they stay "open the worktree, paste the order, press Capture diff".
 
 ### Review that can fix things, and true parallel work
 
-- **Review → fix loop:** choose an auto-review provider and a "fix it" agent. If the reviewer answers `CHANGES` or `BLOCK`, HACC voids the current diff approval, lets the fixer (a headless CLI agent) address the findings in the same worktree, captures a new diff and reviews it again, up to `HACC_MAX_REVISE_ROUNDS` (default 2, max 3). If it is still not approved, it stops and leaves the decision to you. You can also start one fix round by hand ("Let this agent fix the review findings"). Review and fixer text is passed to the agent as data, not instructions. The fixer can only change the approved files.
-- **Enforced review:** `HACC_REQUIRE_REVIEW=true` needs a review of the exact diff before you can approve it; `HACC_REQUIRE_REVIEW=passing` additionally needs the newest review to say `APPROVE`.
+- **Review → fix loop:** choose an auto-review provider and a "fix it" agent. If the reviewer answers `CHANGES` or `BLOCK`, HACC voids the current diff approval, lets the fixer (a headless CLI agent) address the findings in the same worktree, captures a new diff and reviews it again, up to `AGH_MAX_REVISE_ROUNDS` (default 2, max 3). If it is still not approved, it stops and leaves the decision to you. You can also start one fix round by hand ("Let this agent fix the review findings"). Review and fixer text is passed to the agent as data, not instructions. The fixer can only change the approved files.
+- **Enforced review:** `AGH_REQUIRE_REVIEW=true` needs a review of the exact diff before you can approve it; `AGH_REQUIRE_REVIEW=passing` additionally needs the newest review to say `APPROVE`.
 - **Parallel on one execution (split):** assign different approved files to different CLI agents. Each runs at the same time in its own scratch copy of the worktree (so they can't overwrite each other); results are checked file by file against each agent's own list, copied into the execution's worktree, and the diff is captured as usual. If any agent fails or touches a file that isn't its own, nothing is merged. A chain (A hands over to B) is sequential by nature; use split for independent files and fan-out to compare alternative solutions.
 
 ## Hand a result to the next agent(s)

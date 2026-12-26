@@ -164,8 +164,8 @@ router.get("/audit", (_req, res) => res.json(query("SELECT * FROM audit_events O
  * project root, command allowlist and approval freshness before each operation.
  */
 
-// Chat hub: read-only view of other agents' local transcripts. Off until HACC_CHAT_HUB=on.
-const needHub = (_req: any, res: any, next: any) => chatHubEnabled() ? next() : res.status(403).json({ error: "Chat hub is off. Set HACC_CHAT_HUB=on in .env and restart HACC.", enabled: false });
+// Chat hub: read-only view of other agents' local transcripts. Off until AGH_CHAT_HUB=on.
+const needHub = (_req: any, res: any, next: any) => chatHubEnabled() ? next() : res.status(403).json({ error: "Chat hub is off. Set AGH_CHAT_HUB=on in .env and restart HACC.", enabled: false });
 router.get("/chats/status", (_req, res) => res.json({ enabled: chatHubEnabled(), roots: chatHubEnabled() ? chatRoots() : [] }));
 router.get("/chats/sessions", needHub, (req, res) => {
   const q = z.object({ q: z.string().max(200).optional(), source: z.string().max(30).optional(), cwd: z.string().max(500).optional() }).parse(req.query);

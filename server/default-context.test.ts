@@ -5,8 +5,8 @@ import { describe, expect, it, beforeAll } from "vitest";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-defctx-"));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-defctx-proj-"));
-process.env.HACC_DATA_DIR = dataDir;
-process.env.HACC_ALLOWED_PROJECT_ROOTS = project;
+process.env.AGH_DATA_DIR = dataDir;
+process.env.AGH_ALLOWED_PROJECT_ROOTS = project;
 fs.mkdirSync(path.join(project, "src"));
 fs.writeFileSync(path.join(project, "src", "App.tsx"), "export const OverviewMenu = 1;\n");
 const { initDb, run } = await import("./db.js");

@@ -4,9 +4,9 @@ import path from "node:path";
 import { describe, expect, it, beforeAll } from "vitest";
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-mstore-"));
-process.env.HACC_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-mstore-data-"));
-process.env.HACC_MAESTRO_STATE_DIR = stateDir;
-process.env.HACC_ALLOWED_MAESTRO_ROOTS = stateDir;
+process.env.AGH_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-mstore-data-"));
+process.env.AGH_MAESTRO_STATE_DIR = stateDir;
+process.env.AGH_ALLOWED_MAESTRO_ROOTS = stateDir;
 const { initDb, query } = await import("../db.js");
 const { captureSnapshot } = await import("./store.js");
 

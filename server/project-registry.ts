@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { config } from "./config.js";
 import { query, run } from "./db.js";
 import { isPathInside } from "./security.js";
-import { setEnvValue } from "./env-file.js";
+import { setEnvSetting } from "./env-file.js";
 
 const stamp = () => new Date().toISOString();
 
@@ -30,7 +30,7 @@ export function addPickedProject(picked: string, envFile = path.resolve(".env"))
   let savedToEnv = true;
   if (!config.allowedProjectRoots.some(r => isPathInside(r, rootPath))) {
     config.allowedProjectRoots.push(rootPath);
-    savedToEnv = setEnvValue(envFile, "HACC_ALLOWED_PROJECT_ROOTS", config.allowedProjectRoots.join(";"));
+    savedToEnv = setEnvSetting(envFile, "ALLOWED_PROJECT_ROOTS", config.allowedProjectRoots.join(";"));
   }
 
   const existing = query<{ id: string; name: string }>("SELECT id,name FROM projects WHERE root_path=?", [rootPath])[0];

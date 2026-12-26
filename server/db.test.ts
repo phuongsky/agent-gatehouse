@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-db-"));
-process.env.HACC_DATA_DIR = dataDir;
+process.env.AGH_DATA_DIR = dataDir;
 const { initDb, query } = await import("./db.js");
 
 describe("db migrations", () => {

@@ -6,9 +6,9 @@ import { git } from "./executor/git.js";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-ho-"));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-hoproj-"));
-process.env.HACC_DATA_DIR = dataDir;
-process.env.HACC_ALLOWED_PROJECT_ROOTS = project;
-process.env.HACC_EXECUTOR = "worktree";
+process.env.AGH_DATA_DIR = dataDir;
+process.env.AGH_ALLOWED_PROJECT_ROOTS = project;
+process.env.AGH_EXECUTOR = "worktree";
 const { initDb, query, run } = await import("./db.js");
 const { createTask } = await import("./orchestrator.js");
 const { createHandoff, composeRequest } = await import("./handoff.js");

@@ -221,7 +221,7 @@ export default function App() {
     setBusy(true);
     try {
       await call(`/approvals/${exec.diff_approval_id}/decision`, { method: "POST", body: JSON.stringify({ approve, diffSha256: exec.diff_hash }) });
-      setMessage(approve ? "Diff approved. Apply is only possible when the server runs with HACC_EXECUTOR=apply." : "Diff rejected.");
+      setMessage(approve ? "Diff approved. Apply is only possible when the server runs with AGH_EXECUTOR=apply." : "Diff rejected.");
       await refresh();
     } catch (e) { setMessage(e instanceof Error ? e.message : String(e)); }
     finally { setBusy(false); }
@@ -278,7 +278,7 @@ export default function App() {
         <div className="stat"><span>Registered agents</span><b>{agents.length.toString().padStart(2,"0")}</b><small>Role-based specialists</small></div>
         <div className="stat"><span>Configured providers</span><b>{providers.filter(p=>p.available).length.toString().padStart(2,"0")}</b><small>Including demo provider</small></div>
         <div className="stat"><span>Tasks</span><b>{tasks.length.toString().padStart(2,"0")}</b><small>Persisted in SQLite</small></div>
-        <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set HACC_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
+        <div className="stat"><span>Executor level</span><b className="locked">{executorLevel === "off" ? "LOCKED" : executorLevel.toUpperCase()}</b><small>{executorLevel === "off" ? "Set AGH_EXECUTOR to enable" : executorLevel === "apply" ? "Apply gated per diff approval" : "Dry-run / capture only"}</small></div>
       </section>
       <section className="panel" id="projects">
         <div className="panel-head"><div><h2>Projects</h2><p>Each task belongs to one project folder. Pick a folder in the dialog, or type / paste / drag a folder path below.</p></div><span className="pill">{projects.length} registered</span></div>

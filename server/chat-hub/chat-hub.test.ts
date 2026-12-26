@@ -10,7 +10,7 @@ const w = (p: string, c: string) => { fs.mkdirSync(path.dirname(p), { recursive:
 
 beforeAll(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hub-"));
-  process.env.HACC_CHAT_HOME = tmp; process.env.HACC_CHAT_APPDATA = path.join(tmp, "appdata"); process.env.HACC_CHAT_HUB = "on";
+  process.env.AGH_CHAT_HOME = tmp; process.env.AGH_CHAT_APPDATA = path.join(tmp, "appdata"); process.env.AGH_CHAT_HUB = "on";
   w(path.join(tmp, ".claude/projects/-work-app/s1.jsonl"), j(
     { type: "user", cwd: "/work/app", timestamp: "2026-01-01T10:00:00Z", message: { role: "user", content: "Fix the login bug. key sk-ant-abcdefghijklmnopqrstuvwx" } },
     { type: "assistant", message: { role: "assistant", content: [{ type: "thinking", thinking: "hmm" }, { type: "text", text: "Root cause: missing await in auth.ts" }, { type: "tool_use", name: "Read", input: {} }] } },

@@ -5,7 +5,7 @@ import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-orch-"));
-process.env.HACC_DATA_DIR = dataDir;
+process.env.AGH_DATA_DIR = dataDir;
 const { initDb } = await import("./db.js");
 const { createTask, createApproval } = await import("./orchestrator.js");
 

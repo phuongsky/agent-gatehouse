@@ -4,7 +4,7 @@ import path from "node:path";
 import { describe, expect, it, beforeAll } from "vitest";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-ex-"));
-process.env.HACC_DATA_DIR = dataDir;
+process.env.AGH_DATA_DIR = dataDir;
 const { initDb, run } = await import("./db.js");
 const { createTask } = await import("./orchestrator.js");
 const { safeFileName, assertSaveFolder, saveMarkdown, taskMarkdown, runMarkdown, fence } = await import("./export.js");

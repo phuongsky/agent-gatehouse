@@ -3,6 +3,7 @@ import cors from "cors";
 import path from "node:path";
 import fs from "node:fs";
 import { config } from "./config.js";
+import { legacyEnvNames } from "./env.js";
 import { initDb } from "./db.js";
 import { router } from "./routes.js";
 import { getToken, requireToken, writeTokenFile } from "./auth.js";
@@ -62,6 +63,8 @@ if (fs.existsSync(webDist)) {
   app.get("*", (_req, res) => res.sendFile(path.join(webDist, "index.html")));
 }
 
-app.listen(config.port, config.host, () =>
-  console.log(`HACC API listening on http://${config.host}:${config.port}`)
-);
+app.listen(config.port, config.host, () => {
+  console.log(`HACC API listening on http://${config.host}:${config.port}`);
+  const old = legacyEnvNames();
+  if (old.length) console.log(`Note: ${old.join(", ")} use the old HACC_ prefix. They still work. To rename them to AGH_, run: npm run migrate-env`);
+});

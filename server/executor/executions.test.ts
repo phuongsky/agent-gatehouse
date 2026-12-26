@@ -6,9 +6,9 @@ import { git } from "./git.js";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-exec-"));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-proj-"));
-process.env.HACC_DATA_DIR = dataDir;
-process.env.HACC_ALLOWED_PROJECT_ROOTS = project;
-process.env.HACC_EXECUTOR = "apply";
+process.env.AGH_DATA_DIR = dataDir;
+process.env.AGH_ALLOWED_PROJECT_ROOTS = project;
+process.env.AGH_EXECUTOR = "apply";
 const { initDb, query, run } = await import("../db.js");
 const { createTask, createApproval } = await import("../orchestrator.js");
 const { createExecution, captureExecution, applyExecution, submitPackage } = await import("./executions.js");

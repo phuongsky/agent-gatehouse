@@ -4,9 +4,9 @@ import path from "node:path";
 import { describe, expect, it, beforeAll } from "vitest";
 
 const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-mroutes-"));
-process.env.HACC_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-mroutes-data-"));
-process.env.HACC_MAESTRO_STATE_DIR = stateDir;
-process.env.HACC_ALLOWED_MAESTRO_ROOTS = stateDir;
+process.env.AGH_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-mroutes-data-"));
+process.env.AGH_MAESTRO_STATE_DIR = stateDir;
+process.env.AGH_ALLOWED_MAESTRO_ROOTS = stateDir;
 const { initDb, query, run } = await import("../db.js");
 const { captureSnapshot } = await import("../maestro/store.js");
 const { createTask } = await import("../orchestrator.js");

@@ -96,8 +96,8 @@ export function decideApproval(id: string, approve: boolean, diffSha256?: string
   }
   if (approve && item.kind === "diff" && config.requireReview) {
     const rev = query<{ verdict: string }>("SELECT r.verdict FROM reviews r JOIN executions e ON e.id=r.execution_id WHERE e.diff_approval_id=? AND r.diff_hash=? ORDER BY r.created_at DESC, r.rowid DESC LIMIT 1", [id, item.plan_hash]);
-    if (!rev.length) throw new Error("HACC_REQUIRE_REVIEW is on: run a cross-review of this exact diff before approving it.");
-    if (config.reviewMustPass && rev[0]!.verdict !== "approve") throw new Error(`HACC_REQUIRE_REVIEW=passing: the latest review of this diff says ${rev[0]!.verdict.toUpperCase()}. Fix it (Revise) or change the setting.`);
+    if (!rev.length) throw new Error("AGH_REQUIRE_REVIEW is on: run a cross-review of this exact diff before approving it.");
+    if (config.reviewMustPass && rev[0]!.verdict !== "approve") throw new Error(`AGH_REQUIRE_REVIEW=passing: the latest review of this diff says ${rev[0]!.verdict.toUpperCase()}. Fix it (Revise) or change the setting.`);
   }
   run("UPDATE approvals SET status=?,decided_at=? WHERE id=?", [approve ? "approved" : "rejected", now(), id]);
   audit(approve ? "approval.approved" : "approval.rejected", { id, planHash: item.plan_hash });

@@ -11,7 +11,7 @@ export class CliProvider implements ProviderAdapter {
   constructor(public id: string, private command: string, private args: (prompt: string) => string[]) {}
   available() { return config.allowCli; }
   async run(input: ProviderRequest): Promise<ProviderResult> {
-    if (!config.allowCli) throw new Error("CLI providers are disabled. Set HACC_ALLOW_CLI=true only after reviewing the command.");
+    if (!config.allowCli) throw new Error("CLI providers are disabled. Set AGH_ALLOW_CLI=true only after reviewing the command.");
     const args = this.args(`${input.system}\n\n${input.prompt}`);
     return await new Promise((resolve, reject) => {
       const child = spawn(this.command, args, { shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });

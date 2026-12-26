@@ -15,7 +15,7 @@ Dashboard / Antigravity webview ──► /api (token + Host check) ──► or
 3. The agent submits an execution package: `POST /api/executions/:id/package`. It is validated (schema, expiry, protected and traversal paths, symlinks, size, scope ⊆ approved files, baseCommit) and applied inside the worktree only, once.
 4. `POST /:id/capture` hashes the diff and creates a `kind='diff'` approval.
 5. The user approves with `diffSha256` equal to that hash (`/api/approvals/:id/decision`).
-6. `POST /:id/apply {confirmDiffHash}` is a separate, explicit merge (`HACC_EXECUTOR=apply` only): clean tree, HEAD == base, tip and hash re-checked, then `merge --ff-only`.
+6. `POST /:id/apply {confirmDiffHash}` is a separate, explicit merge (`AGH_EXECUTOR=apply` only): clean tree, HEAD == base, tip and hash re-checked, then `merge --ff-only`.
 
 ## 6. Roadmap
 

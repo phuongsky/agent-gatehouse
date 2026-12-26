@@ -1,6 +1,6 @@
 /**
  * Who can be given a work order.
- * - "cli" targets are run headless by HACC inside the execution's worktree (needs HACC_ALLOW_CLI=true).
+ * - "cli" targets are run headless by HACC inside the execution's worktree (needs AGH_ALLOW_CLI=true).
  *   The prompt goes through stdin so no user text ever reaches a shell command line.
  * - "manual" targets are IDE extensions with no external API (Cline, Roo Code, Kilo Code, Antigravity ...):
  *   HACC prepares the work order and the worktree folder; you open the folder in the IDE and paste the order.

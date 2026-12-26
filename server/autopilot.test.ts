@@ -10,10 +10,10 @@ const bin = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-apbin-"));
 // Stand-in `claude` CLI (POSIX shell): reads the prompt, edits a.txt.
 fs.writeFileSync(path.join(bin, "claude"), `#!/bin/sh\ncat >/dev/null\necho changed-by-agent >> a.txt\necho done\n`, { mode: 0o755 });
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
-process.env.HACC_DATA_DIR = dataDir;
-process.env.HACC_ALLOWED_PROJECT_ROOTS = project;
-process.env.HACC_EXECUTOR = "apply";
-process.env.HACC_ALLOW_CLI = "true";
+process.env.AGH_DATA_DIR = dataDir;
+process.env.AGH_ALLOWED_PROJECT_ROOTS = project;
+process.env.AGH_EXECUTOR = "apply";
+process.env.AGH_ALLOW_CLI = "true";
 const { initDb, query, run } = await import("./db.js");
 const { createTask } = await import("./orchestrator.js");
 const { assess, act, parsePlan, cleanFiles, forgetCommandCache } = await import("./autopilot.js");

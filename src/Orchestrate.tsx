@@ -73,7 +73,7 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
         {scopeFiles.map(f => <div key={f} className="inline-form"><code style={{ flex: 1 }}>{f}</code><select value={split[f] ?? ""} onChange={e => setSplit(p => ({ ...p, [f]: e.target.value }))} style={{ marginTop: 0, maxWidth: 200 }}><option value="">(nobody)</option>{targets.filter(x => x.kind === "cli").map(x => <option key={x.id} value={x.id}>{x.id}</option>)}</select></div>)}
         <button className="primary" disabled={busy || running || new Set(Object.values(split).filter(Boolean)).size < 2} onClick={runSplit}>Run them in parallel</button>
         <small style={{ display: "block" }}>Each agent works in its own scratch copy and may only change its own files; otherwise the merge is refused. Uses the capture/review options above.</small></details>}
-      {t?.kind === "cli" && !allowCli && <small>CLI agents are off. Set HACC_ALLOW_CLI=true in .env and restart.</small>}
+      {t?.kind === "cli" && !allowCli && <small>CLI agents are off. Set AGH_ALLOW_CLI=true in .env and restart.</small>}
     </>}
     {manual && <>
       <small>Open this folder in your IDE: <code>{manual.worktreePath}</code></small>
@@ -81,7 +81,7 @@ export function Orchestrate({ call, exec, providers, onChanged }: { call: Call; 
     </>}
     {dispatches.slice(0, 6).map(d => <small key={d.id} style={{ display: "block", marginTop: 6 }}>{d.target} · {d.status}{d.error ? ` · ${d.error}` : ""}{d.output ? ` — ${d.output.replace(/\s+/g, " ").slice(-160)}` : ""}</small>)}
     {(prepared || captured) && <div><button className="ghost" style={{ marginTop: 8 }} onClick={loadTranscripts}>Show what the agent said (Chat hub)</button>
-      {tr && (!tr.enabled ? <small>Chat hub is off (HACC_CHAT_HUB=on).</small> : tr.sessions.length ? tr.sessions.map(s => <small key={s.id} style={{ display: "block" }}>{s.source}: {s.title}</small>) : <small>No session found for this worktree yet (Claude Code/Codex only; Cline/Roo don't record the folder).</small>)}</div>}
+      {tr && (!tr.enabled ? <small>Chat hub is off (AGH_CHAT_HUB=on).</small> : tr.sessions.length ? tr.sessions.map(s => <small key={s.id} style={{ display: "block" }}>{s.source}: {s.title}</small>) : <small>No session found for this worktree yet (Claude Code/Codex only; Cline/Roo don't record the folder).</small>)}</div>}
     {captured && <>
       <b style={{ fontSize: 12, display: "block", marginTop: 12 }}><ShieldCheck size={14}/> Cross-review{requireReview ? " (required before approval)" : ""}</b>
       <div className="inline-form"><select value={reviewer} onChange={e => setReviewer(e.target.value)} style={{ marginTop: 0 }}><option value="">Reviewer provider…</option>{providers.filter(p => p.available).map(p => <option key={p.id} value={p.id}>{p.id}</option>)}</select>
@@ -117,7 +117,7 @@ export function FanOut({ call, approvals, providers, onDone }: { call: Call; app
     <div className="add-project-row">{targets.map(x => <label key={x.id} className="ctx-check"><input type="checkbox" checked={picked.includes(x.id)} disabled={x.kind === "cli" && !allowCli} onChange={() => toggle(x.id)}/> {x.label}</label>)}</div>
     <div className="inline-form"><select value={review} onChange={e => setReview(e.target.value)} style={{ marginTop: 0 }}><option value="">No automatic review</option>{providers.filter(p => p.available).map(p => <option key={p.id} value={p.id}>auto-review with {p.id}</option>)}</select>
       <button className="primary" disabled={busy || !approvalId || !picked.length} onClick={go}>Start {picked.length || ""} in parallel</button></div>
-    <small className="proj-hint">Each agent gets its own worktree. Only one candidate can be merged; once it is applied the others are refused. {!allowCli && "CLI agents are off (HACC_ALLOW_CLI=true to enable)."}</small>
+    <small className="proj-hint">Each agent gets its own worktree. Only one candidate can be merged; once it is applied the others are refused. {!allowCli && "CLI agents are off (AGH_ALLOW_CLI=true to enable)."}</small>
     {msg && <small className="proj-hint">{msg}</small>}
   </div>;
 }

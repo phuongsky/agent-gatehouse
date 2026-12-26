@@ -7,26 +7,26 @@ import { git } from "../executor/git.js";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-disp-"));
 const project = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-dproj-"));
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "hacc-bin-"));
-// Stand-in CLIs: read the whole prompt from stdin, log it to HACC_TEST_OUT (when set), then edit files.
+// Stand-in CLIs: read the whole prompt from stdin, log it to AGH_TEST_OUT (when set), then edit files.
 // POSIX: #!/bin/sh script; Windows: .cmd shim (spawn with shell:true resolves it via PATHEXT).
 const script = (name: string, body: string) =>
-  fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nIN=$(cat)\nfirst=$(echo "$IN" | head -1)\necho "== ${"$"}{0##*/} ==" >> "${"$"}{HACC_TEST_OUT:-/dev/null}"\necho "$IN" >> "${"$"}{HACC_TEST_OUT:-/dev/null}"\n${body}\n`, { mode: 0o755 });
-script("claude", `if [ -n "$HACC_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$HACC_SLOW"; sleep 0.4; rm ../lock-$$; fi\nif [ -n "$HACC_SPLIT_OK" ]; then echo A >> a.txt; echo "claude split"; exit 0; fi\necho changed >> a.txt\necho sneaky > b.txt\necho "got: $first"`);
-script("codex", `if [ -n "$HACC_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$HACC_SLOW"; sleep 0.4; rm ../lock-$$; fi\nif [ -n "$HACC_SPLIT_OK" ]; then echo B > b.txt; echo "codex split"; exit 0; fi\necho codex-edit >> a.txt\necho "codex saw handoff"`);
+  fs.writeFileSync(path.join(bin, name), `#!/bin/sh\nIN=$(cat)\nfirst=$(echo "$IN" | head -1)\necho "== ${"$"}{0##*/} ==" >> "${"$"}{AGH_TEST_OUT:-/dev/null}"\necho "$IN" >> "${"$"}{AGH_TEST_OUT:-/dev/null}"\n${body}\n`, { mode: 0o755 });
+script("claude", `if [ -n "$AGH_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$AGH_SLOW"; sleep 0.4; rm ../lock-$$; fi\nif [ -n "$AGH_SPLIT_OK" ]; then echo A >> a.txt; echo "claude split"; exit 0; fi\necho changed >> a.txt\necho sneaky > b.txt\necho "got: $first"`);
+script("codex", `if [ -n "$AGH_SLOW" ]; then touch ../lock-$$; n=$(ls ../lock-* | wc -l); echo $n >> "$AGH_SLOW"; sleep 0.4; rm ../lock-$$; fi\nif [ -n "$AGH_SPLIT_OK" ]; then echo B > b.txt; echo "codex split"; exit 0; fi\necho codex-edit >> a.txt\necho "codex saw handoff"`);
 // Windows: .cmd shims delegate to a PowerShell fake (always present; batch can't read all of stdin or count locks).
 fs.writeFileSync(path.join(bin, "fake-cli.ps1"), `
 param([string]$Name)
 $inputText = [Console]::In.ReadToEnd()
 $first = ($inputText -split "\`r?\`n")[0]
-if ($env:HACC_TEST_OUT) { Add-Content -Path $env:HACC_TEST_OUT -Value ("== $Name ==" + "\`n" + $inputText) }
+if ($env:AGH_TEST_OUT) { Add-Content -Path $env:AGH_TEST_OUT -Value ("== $Name ==" + "\`n" + $inputText) }
 if ($Name -eq "claude") {
-  if ($env:HACC_SLOW) {
+  if ($env:AGH_SLOW) {
     $lock = Join-Path ".." ("lock-" + $PID); New-Item -ItemType File -Path $lock -Force | Out-Null
     $n = (Get-ChildItem .. -Filter "lock-*").Count
-    Add-Content -Path $env:HACC_SLOW -Value $n
+    Add-Content -Path $env:AGH_SLOW -Value $n
     Start-Sleep -Milliseconds 400; Remove-Item $lock -Force
   }
-  if ($env:HACC_SPLIT_OK) {
+  if ($env:AGH_SPLIT_OK) {
     Add-Content -Path "a.txt" -Value "A"
     Write-Output "claude split"
     exit
@@ -35,13 +35,13 @@ if ($Name -eq "claude") {
   Set-Content -Path "b.txt" -Value "sneaky"
   Write-Output "got: $first"
 } else {
-  if ($env:HACC_SLOW) {
+  if ($env:AGH_SLOW) {
     $lock = Join-Path ".." ("lock-" + $PID); New-Item -ItemType File -Path $lock -Force | Out-Null
     $n = (Get-ChildItem .. -Filter "lock-*").Count
-    Add-Content -Path $env:HACC_SLOW -Value $n
+    Add-Content -Path $env:AGH_SLOW -Value $n
     Start-Sleep -Milliseconds 400; Remove-Item $lock -Force
   }
-  if ($env:HACC_SPLIT_OK) {
+  if ($env:AGH_SPLIT_OK) {
     Set-Content -Path "b.txt" -Value "B"
     Write-Output "codex split"
     exit
@@ -53,11 +53,11 @@ if ($Name -eq "claude") {
 fs.writeFileSync(path.join(bin, "claude.cmd"), `@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-cli.ps1" claude\r\n`);
 fs.writeFileSync(path.join(bin, "codex.cmd"), `@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0fake-cli.ps1" codex\r\n`);
 process.env.PATH = `${bin}${path.delimiter}${process.env.PATH}`;
-process.env.HACC_DATA_DIR = dataDir;
-process.env.HACC_ALLOWED_PROJECT_ROOTS = project;
-process.env.HACC_EXECUTOR = "apply";
-process.env.HACC_ALLOW_CLI = "true";
-process.env.HACC_REQUIRE_REVIEW = "true";
+process.env.AGH_DATA_DIR = dataDir;
+process.env.AGH_ALLOWED_PROJECT_ROOTS = project;
+process.env.AGH_EXECUTOR = "apply";
+process.env.AGH_ALLOW_CLI = "true";
+process.env.AGH_REQUIRE_REVIEW = "true";
 // config.ts snapshots env at import time, so this must be set before the dynamic imports below.
 process.env.ANTHROPIC_API_KEY = "";
 const { initDb, query, run } = await import("../db.js");
@@ -154,7 +154,7 @@ describe("dispatch + cross-review", () => {
   }, 30000);
 
   it("chain: the second agent gets the first one's report and the diff so far, in the same worktree", async () => {
-    const out = path.join(dataDir, "chain-out.txt"); process.env.HACC_TEST_OUT = out;
+    const out = path.join(dataDir, "chain-out.txt"); process.env.AGH_TEST_OUT = out;
     const x = await prepared(["a.txt", "b.txt"]);
     const r = startDispatch(x.id, "claude-code", { chain: ["codex"] }) as any;
     expect(r.steps).toEqual(["claude-code", "codex"]);
@@ -167,7 +167,7 @@ describe("dispatch + cross-review", () => {
     const wt = query<any>("SELECT worktree_path FROM executions WHERE id=?", [x.id])[0].worktree_path;
     expect(fs.readFileSync(path.join(wt, "a.txt"), "utf8")).toContain("codex-edit");
     expect(() => startDispatch(x.id, "roo-code", { chain: ["codex"] })).toThrow(); // not prepared anymore (captured)
-    delete process.env.HACC_TEST_OUT;
+    delete process.env.AGH_TEST_OUT;
   }, 30000);
 
   it("a failing first step stops the chain and skips auto-capture", async () => {
@@ -191,14 +191,14 @@ describe("dispatch + cross-review", () => {
     expect(query("SELECT id FROM reviews WHERE execution_id=?", [x.id]).length).toBe(1);
   }, 30000);
 
-  it("at most HACC_MAX_PARALLEL agents run at once; the rest are queued", async () => {
-    const log = path.join(dataDir, "overlap.txt"); process.env.HACC_SLOW = log;
+  it("at most AGH_MAX_PARALLEL agents run at once; the rest are queued", async () => {
+    const log = path.join(dataDir, "overlap.txt"); process.env.AGH_SLOW = log;
     const a = await prepared(["a.txt", "b.txt"]), b = await prepared(["a.txt", "b.txt"]), c = await prepared(["a.txt", "b.txt"]);
     for (const x of [a, b, c]) startDispatch(x.id, "claude-code");
     await Promise.all([a, b, c].map(x => waitDone(x.id)));
     const seen = fs.readFileSync(log, "utf8").trim().split("\n").map(Number);
-    expect(Math.max(...seen)).toBeLessThanOrEqual(2); // default HACC_MAX_PARALLEL=2
-    delete process.env.HACC_SLOW;
+    expect(Math.max(...seen)).toBeLessThanOrEqual(2); // default AGH_MAX_PARALLEL=2
+    delete process.env.AGH_SLOW;
   }, 30000);
 
   it("fan-out: one approved plan, one worktree per agent; only the first merge wins", async () => {
@@ -223,7 +223,7 @@ describe("dispatch + cross-review", () => {
   const targetsOf = (id: string) => rows(id).slice().reverse().map(r => r.target);
 
   it("reviewer says CHANGES -> second agent fixes with the findings -> recapture -> review again", async () => {
-    const out = path.join(dataDir, "revise-out.txt"); process.env.HACC_TEST_OUT = out;
+    const out = path.join(dataDir, "revise-out.txt"); process.env.AGH_TEST_OUT = out;
     answers.push("VERDICT: CHANGES\n- a.txt: handle the empty case (FIXME-123)", "VERDICT: APPROVE\nlooks good");
     const x = await prepared(["a.txt", "b.txt"]);
     startDispatch(x.id, "claude-code", { reviewProvider: "scripted", fixWith: "codex" });
@@ -236,7 +236,7 @@ describe("dispatch + cross-review", () => {
     const approvals = query<any>("SELECT status FROM approvals WHERE kind='diff' AND task_id=?", [e.task_id]).map(a => a.status).sort();
     expect(approvals).toEqual(["pending", "superseded"]); // the first diff's approval was voided
     expect(listDispatches(x.id).every((r: any) => r.status !== "failed")).toBe(true);
-    delete process.env.HACC_TEST_OUT;
+    delete process.env.AGH_TEST_OUT;
   });
 
   it("stops after the maximum number of fix rounds and leaves the decision to a person", async () => {
@@ -264,7 +264,7 @@ describe("dispatch + cross-review", () => {
   });
 
   it("split: agents work at the same time on different files and the results are merged", async () => {
-    const log = path.join(dataDir, "split-overlap.txt"); process.env.HACC_SLOW = log; process.env.HACC_SPLIT_OK = "1";
+    const log = path.join(dataDir, "split-overlap.txt"); process.env.AGH_SLOW = log; process.env.AGH_SPLIT_OK = "1";
     try {
       const before = fs.readFileSync(path.join(project, "a.txt"), "utf8");
       const x = await prepared(["a.txt", "b.txt"]);
@@ -283,7 +283,7 @@ describe("dispatch + cross-review", () => {
       expect(fs.readFileSync(path.join(project, "a.txt"), "utf8")).toBe(before); // main tree untouched
       const wts = await git(project, ["worktree", "list"]);
       expect(wts).not.toMatch(/-s0|-s1/); // scratch copies are gone
-    } finally { delete process.env.HACC_SLOW; delete process.env.HACC_SPLIT_OK; }
+    } finally { delete process.env.AGH_SLOW; delete process.env.AGH_SPLIT_OK; }
   }, 30000);
 
   it("split: an agent touching a file that is not its own aborts the merge", async () => {
